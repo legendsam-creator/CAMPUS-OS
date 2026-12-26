@@ -407,6 +407,16 @@ if (!enabled) {
     const learnerOutcomes = await app.inject({ method: 'GET', url: `/api/v1/curriculum/topics/${imported.rows[0].id}/outcomes`,
       headers: { authorization: `Bearer ${studentToken}` } });
     assert.equal(learnerOutcomes.json().outcomes.length, 1);
+    const rightsWithdrawn = await app.inject({ method: 'PATCH', url: `/api/v1/admin/curriculum/sources/${source.rows[0].id}/rights`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { licenseStatus: 'permission_required', evidenceUrl: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/',
+        notes: 'Further rights review shows permission is required before reuse.' } });
+    assert.equal(rightsWithdrawn.statusCode, 200);
+    const withdrawnBatch = await pool.query('SELECT status FROM curriculum_import_batches WHERE id = $1', [staged.batchId]);
+    assert.equal(withdrawnBatch.rows[0].status, 'needs_review');
+    const hiddenAfterRightsChange = await app.inject({ method: 'GET', url: `/api/v1/curriculum/topics?levelId=${level.rows[0].id}&subjectId=${subject.rows[0].id}`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(hiddenAfterRightsChange.json().topics.some((item) => item.id === imported.rows[0].id), false);
 
     const juniorLevel = await pool.query(
       "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-7'",
