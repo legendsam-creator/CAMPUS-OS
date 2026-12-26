@@ -8,6 +8,7 @@
     "start": "node src/index.mjs",
     "migrate": "node src/migrate.mjs",
     "seed": "node src/seed.mjs",
+    "curriculum:import-json": "node scripts/import-curriculum-json.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
