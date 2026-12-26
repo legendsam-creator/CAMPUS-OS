@@ -262,6 +262,69 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   });
 
 
+
+  app.get(`${apiPrefix}/curriculum/frameworks`, { preHandler: [authenticate] }, async () => {
+    const result = await pool.query(
+      `SELECT id, code, name, jurisdiction, version, status
+       FROM curriculum_frameworks ORDER BY name`
+    );
+    return { frameworks: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/levels`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['frameworkId'], additionalProperties: false,
+      properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, code, name, sequence
+       FROM curriculum_levels WHERE framework_id = $1 ORDER BY sequence`,
+      [request.query.frameworkId]
+    );
+    return { levels: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/subjects`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['frameworkId'], additionalProperties: false,
+      properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, code, name, sequence
+       FROM curriculum_subjects WHERE framework_id = $1 ORDER BY sequence`,
+      [request.query.frameworkId]
+    );
+    return { subjects: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/topics`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['levelId', 'subjectId'], additionalProperties: false,
+      properties: {
+        levelId: { type: 'string', format: 'uuid' },
+        subjectId: { type: 'string', format: 'uuid' }
+      } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, code, title, description, sequence, status
+       FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 ORDER BY sequence`,
+      [request.query.levelId, request.query.subjectId]
+    );
+    return { topics: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/topics/:topicId/outcomes`, {
+    preHandler: [authenticate],
+    schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, code, description, sequence
+       FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence`,
+      [request.params.topicId]
+    );
+    return { outcomes: result.rows };
+  });
+
   app.get(`${apiPrefix}/admin/overview`, { preHandler: [authenticate, adminOnly] }, async (request) => {
     const schoolId = request.user.schoolId;
     const result = await pool.query(
