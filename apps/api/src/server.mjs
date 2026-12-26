@@ -602,6 +602,42 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { topics: result.rows };
   });
 
+
+  app.get(`${apiPrefix}/curriculum/topics/:topicId/learning-experiences`, {
+    preHandler: [authenticate],
+    schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT e.id, e.topic_id AS "topicId", e.code, e.description, e.sequence,
+              e.source_id AS "sourceId", e.source_locator AS "sourceLocator", e.source_version AS "sourceVersion"
+       FROM curriculum_learning_experiences e
+       JOIN curriculum_topics t ON t.id = e.topic_id
+       WHERE e.topic_id = $1 AND e.status IN ('approved', 'published')
+         AND t.status IN ('approved', 'published')
+       ORDER BY e.sequence`,
+      [request.params.topicId]
+    );
+    return { learningExperiences: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/topics/:topicId/assessment-rubrics`, {
+    preHandler: [authenticate],
+    schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT r.id, r.topic_id AS "topicId", r.code, r.criteria,
+              r.performance_levels AS "performanceLevels", r.sequence,
+              r.source_id AS "sourceId", r.source_locator AS "sourceLocator", r.source_version AS "sourceVersion"
+       FROM curriculum_assessment_rubrics r
+       JOIN curriculum_topics t ON t.id = r.topic_id
+       WHERE r.topic_id = $1 AND r.status IN ('approved', 'published')
+         AND t.status IN ('approved', 'published')
+       ORDER BY r.sequence`,
+      [request.params.topicId]
+    );
+    return { assessmentRubrics: result.rows };
+  });
+
   app.get(`${apiPrefix}/curriculum/topics/:topicId/outcomes`, {
     preHandler: [authenticate],
     schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
