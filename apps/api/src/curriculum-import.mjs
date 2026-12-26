@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto';
+
+const sha256Pattern = /^[a-f0-9]{64}$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function requiredText(value, field, maxLength) {
+  if (typeof value !== 'string' || !value.trim() || value.length > maxLength) {
+    throw new Error(`Invalid curriculum import field: ${field}`);
+  }
+  return value.trim();
+}
+
+function validateRecords(records) {
+  if (!Array.isArray(records) || records.length === 0 || records.length > 5000) {
+    throw new Error('Curriculum import must contain between 1 and 5000 topic records.');
+  }
+  const seenTopics = new Set();
+  for (const topic of records) {
+    requiredText(topic.levelId, 'levelId', 36);
+    requiredText(topic.subjectId, 'subjectId', 36);
+    requiredText(topic.code, 'topic.code', 120);
+    requiredText(topic.title, 'topic.title', 500);
+    requiredText(topic.sourceLocator, 'topic.sourceLocator', 500);
+    requiredText(topic.sourceVersion, 'topic.sourceVersion', 120);
+    if (!Number.isInteger(topic.sequence) || topic.sequence < 1) {
+      throw new Error('Curriculum topic sequence must be a positive integer.');
+    }
+    const key = `${topic.levelId}:${topic.subjectId}:${topic.code}`;
+    if (seenTopics.has(key)) throw new Error(`Duplicate curriculum topic in import: ${topic.code}`);
+    seenTopics.add(key);
+    if (!Array.isArray(topic.outcomes ?? []) || (topic.outcomes ?? []).length > 200) {
+      throw new Error(`Invalid outcomes list for curriculum topic: ${topic.code}`);
+    }
+    const seenOutcomes = new Set();
+    for (const outcome of topic.outcomes ?? []) {
+      requiredText(outcome.code, 'outcome.code', 120);
+      requiredText(outcome.description, 'outcome.description', 5000);
+      requiredText(outcome.sourceLocator ?? topic.sourceLocator, 'outcome.sourceLocator', 500);
+      if (!Number.isInteger(outcome.sequence) || outcome.sequence < 1) {
+        throw new Error('Curriculum outcome sequence must be a positive integer.');
+      }
+      if (seenOutcomes.has(outcome.code)) throw new Error(`Duplicate outcome in topic ${topic.code}: ${outcome.code}`);
+      seenOutcomes.add(outcome.code);
+    }
+  }
+}
+
+/**
+ * Stages parsed KICD curriculum records as drafts.
+ * It never publishes content and never overwrites an existing topic/outcome.
+ */
+export async function stageCurriculumImport(pool, {
+  sourceId, sourceSha256, sourceVersion, parserVersion, records, warnings = []
+}) {
+  if (!uuidPattern.test(sourceId ?? '')) throw new Error('A valid curriculum source ID is required.');
+  if (!sha256Pattern.test(sourceSha256 ?? '')) throw new Error('Source checksum must be a lowercase SHA-256 hex digest.');
+  requiredText(sourceVersion, 'sourceVersion', 120);
+  requiredText(parserVersion, 'parserVersion', 120);
+  if (!Array.isArray(warnings) || warnings.some((item) => typeof item !== 'string' || item.length > 1000)) {
+    throw new Error('Import warnings must be an array of short text messages.');
+  }
+  validateRecords(records);
+
+  const client = await pool.connect();
+  const batchId = randomUUID();
+  const counts = { topicsSeen: records.length, topicsInserted: 0, topicsSkipped: 0, outcomesSeen: 0, outcomesInserted: 0, outcomesSkipped: 0 };
+  try {
+    await client.query('BEGIN');
+    const source = await client.query(
+      'SELECT framework_id FROM curriculum_sources WHERE id = $1 FOR SHARE',
+      [sourceId]
+    );
+    if (!source.rowCount) throw new Error('Curriculum source was not found.');
+
+    await client.query(
+      `INSERT INTO curriculum_import_batches
+         (id, source_id, source_sha256, parser_version, status, warnings)
+       VALUES ($1, $2, $3, $4, 'staged', $5::jsonb)`,
+      [batchId, sourceId, sourceSha256, parserVersion, JSON.stringify(warnings)]
+    );
+
+    for (const topic of records) {
+      const mapping = await client.query(
+        `SELECT 1 FROM curriculum_levels l
+         JOIN curriculum_subjects s ON s.framework_id = l.framework_id
+         JOIN curriculum_level_subjects ls ON ls.level_id = l.id AND ls.subject_id = s.id
+         WHERE l.id = $1 AND s.id = $2 AND l.framework_id = $3`,
+        [topic.levelId, topic.subjectId, source.rows[0].framework_id]
+      );
+      if (!mapping.rowCount) throw new Error(`Topic ${topic.code} does not match an offered level/subject in the source framework.`);
+
+      const inserted = await client.query(
+        `INSERT INTO curriculum_topics
+           (id, framework_id, level_id, subject_id, code, title, description, sequence, status,
+            source_id, source_locator, source_version, import_batch_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft', $9, $10, $11, $12)
+         ON CONFLICT (level_id, subject_id, code) DO NOTHING
+         RETURNING id`,
+        [randomUUID(), source.rows[0].framework_id, topic.levelId, topic.subjectId, topic.code,
+          topic.title.trim(), (topic.description ?? '').trim(), topic.sequence, sourceId,
+          topic.sourceLocator.trim(), topic.sourceVersion.trim(), batchId]
+      );
+      counts.outcomesSeen += (topic.outcomes ?? []).length;
+      if (!inserted.rowCount) {
+        counts.topicsSkipped++;
+        counts.outcomesSkipped += (topic.outcomes ?? []).length;
+        continue;
+      }
+      counts.topicsInserted++;
+      for (const outcome of topic.outcomes ?? []) {
+        const result = await client.query(
+          `INSERT INTO curriculum_outcomes
+             (id, topic_id, code, description, sequence, source_id, source_locator, source_version, import_batch_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (topic_id, code) DO NOTHING
+           RETURNING id`,
+          [randomUUID(), inserted.rows[0].id, outcome.code.trim(), outcome.description.trim(),
+            outcome.sequence, sourceId, (outcome.sourceLocator ?? topic.sourceLocator).trim(),
+            topic.sourceVersion.trim(), batchId]
+        );
+        if (result.rowCount) counts.outcomesInserted++;
+        else counts.outcomesSkipped++;
+      }
+    }
+
+    await client.query(
+      `UPDATE curriculum_import_batches
+       SET status = 'needs_review', record_counts = $1::jsonb, completed_at = now()
+       WHERE id = $2`,
+      [JSON.stringify(counts), batchId]
+    );
+    await client.query(
+      `UPDATE curriculum_sources
+       SET source_version = $1, checksum_sha256 = $2, retrieved_at = now(),
+           status = 'in_review', updated_at = now()
+       WHERE id = $3`,
+      [sourceVersion.trim(), sourceSha256, sourceId]
+    );
+    await client.query('COMMIT');
+    return { batchId, status: 'needs_review', recordCounts: counts, warnings };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
