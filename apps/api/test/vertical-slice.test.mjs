@@ -262,14 +262,19 @@ if (!enabled) {
     assert.equal(imported.rows[0].source_locator, 'Senior School Geography design, page 22');
     assert.equal(imported.rows[0].import_batch_id, staged.batchId);
 
-    const retry = await stageCurriculumImport(pool, payload);
-    assert.equal(retry.status, 'needs_review');
-    assert.equal(retry.recordCounts.topicsInserted, 0);
-    assert.equal(retry.recordCounts.topicsSkipped, 1);
-    assert.equal(retry.recordCounts.outcomesSkipped, 1);
+    const duplicate = await stageCurriculumImport(pool, payload);
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.batchId, staged.batchId);
+    assert.equal(duplicate.recordCounts.topicsInserted, 1);
+    const reparse = await stageCurriculumImport(pool, { ...payload, parserVersion: 'campusos-structured-import-test-2' });
+    assert.equal(reparse.status, 'needs_review');
+    assert.equal(reparse.duplicate, false);
+    assert.equal(reparse.recordCounts.topicsInserted, 0);
+    assert.equal(reparse.recordCounts.topicsSkipped, 1);
+    assert.equal(reparse.recordCounts.outcomesSkipped, 1);
     const batches = await pool.query(
       'SELECT status, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
-      [source.rows[0].id, [staged.batchId, retry.batchId]]
+      [source.rows[0].id, [staged.batchId, reparse.batchId]]
     );
     assert.equal(batches.rowCount, 2);
     assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
