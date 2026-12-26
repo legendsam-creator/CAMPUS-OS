@@ -6,6 +6,7 @@ import type { Assignment, LocalNote, Resource, Submission, User } from './types'
 
 const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
 const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
+const DEMO_ADMIN = { email: 'admin@campusos.demo', password: 'CampusAdmin-Demo-Only-2026!' };
 
 export default function App() {
   const [token, setToken] = useState<string>();
@@ -36,9 +37,9 @@ export default function App() {
       <div className={`network-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'Connected' : 'Offline mode'}</div>
     </header>
     {!token || !user ? <Login onLogin={signIn} error={loginError} busy={busy} /> : <>
-      <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : 'Teacher workspace.'}</h1><p>Signed in as {user.displayName}</p></div>
+      <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : user.role === 'teacher' ? 'Teacher workspace.' : 'School administration.'}</h1><p>Signed in as {user.displayName}</p></div>
         <button className="button button-quiet" onClick={signOut}>Sign out</button></div>
-      {user.role === 'student' ? <StudentWorkspace key={user.schoolId + ':' + user.id} token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
+      {user.role === 'student' ? <StudentWorkspace key={user.schoolId + ':' + user.id} token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <AdminWorkspace token={token} />}
     </>}
     <footer>CampusOS · Fictional demonstration data only · Not approved for real school operations</footer>
   </div>;
@@ -54,7 +55,7 @@ function Login({ onLogin, error, busy }: { onLogin: (email: string, password: st
       <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
       {error && <div className="error-banner">{error}</div>}
       <button className="button button-primary full" disabled={busy} onClick={() => onLogin(email, password)}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
-      <div className="account-switch"><button onClick={() => { setEmail(DEMO_STUDENT.email); setPassword(DEMO_STUDENT.password); }}>Use student demo</button><button onClick={() => { setEmail(DEMO_TEACHER.email); setPassword(DEMO_TEACHER.password); }}>Use teacher demo</button></div>
+      <div className="account-switch"><button onClick={() => { setEmail(DEMO_STUDENT.email); setPassword(DEMO_STUDENT.password); }}>Use student demo</button><button onClick={() => { setEmail(DEMO_TEACHER.email); setPassword(DEMO_TEACHER.password); }}>Use teacher demo</button><button onClick={() => { setEmail(DEMO_ADMIN.email); setPassword(DEMO_ADMIN.password); }}>Use admin demo</button></div>
       <p className="tiny muted">Demo credentials are seeded locally. Never use these credentials or this authentication setup in production.</p>
     </section></main>;
 }
@@ -173,6 +174,110 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
     </aside>
     {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
     <div className="sync-bar"><span>{online ? 'Online · ready to synchronise' : 'Offline · changes are stored locally'}</span><button className="button button-quiet" onClick={syncNow} disabled={!online || syncing}>{syncing ? 'Synchronising…' : 'Sync now'}</button></div>
+  </main>;
+}
+
+
+type AdminClass = { id: string; name: string; grade: string };
+type AdminUser = { id: string; displayName: string; email: string; role: string; className: string | null; isActive: boolean };
+type AdminOverview = { classes: number; users: number; resources: number; assignments: number; submissions: number };
+
+function AdminWorkspace({ token }: { token: string }) {
+  const [overview, setOverview] = useState<AdminOverview>({ classes: 0, users: 0, resources: 0, assignments: 0, submissions: 0 });
+  const [classes, setClasses] = useState<AdminClass[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [className, setClassName] = useState('');
+  const [grade, setGrade] = useState('Grade 10');
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'student' | 'teacher' | 'admin'>('student');
+  const [classId, setClassId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      const [summary, classResult, userResult] = await Promise.all([
+        api<{ overview: AdminOverview }>('/admin/overview', token),
+        api<{ classes: AdminClass[] }>('/admin/classes', token),
+        api<{ users: AdminUser[] }>('/admin/users', token)
+      ]);
+      setOverview(summary.overview);
+      setClasses(classResult.classes);
+      setUsers(userResult.users);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load school administration data.'); }
+  }, [token]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!classId && classes.length) setClassId(classes[0].id);
+  }, [classes, classId]);
+
+  const createClass = async () => {
+    if (!className.trim() || !grade.trim()) { setError('Enter a class name and grade.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ class: AdminClass }>('/admin/classes', token, {
+        method: 'POST', body: JSON.stringify({ name: className.trim(), grade: grade.trim() })
+      });
+      setClassName('');
+      setClassId(result.class.id);
+      setMessage(`Created ${result.class.name}.`);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Class creation failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const createUser = async () => {
+    if (!displayName.trim() || !email.trim() || password.length < 12) {
+      setError('Enter a name, email and password of at least 12 characters.'); return;
+    }
+    if (role !== 'admin' && !classId) { setError('Create or select a class first.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    const payload: { displayName: string; email: string; password: string; role: string; classId?: string } = {
+      displayName: displayName.trim(), email: email.trim(), password, role
+    };
+    if (role !== 'admin') payload.classId = classId;
+    try {
+      await api('/admin/users', token, { method: 'POST', body: JSON.stringify(payload) });
+      setDisplayName(''); setEmail(''); setPassword('');
+      setMessage('Account created.');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Account creation failed.'); }
+    finally { setBusy(false); }
+  };
+
+  return <main className="admin-layout">
+    <div className="admin-metrics">
+      {Object.entries(overview).map(([label, value]) => <article className="admin-metric" key={label}><span>{label}</span><strong>{value}</strong></article>)}
+    </div>
+    <div className="admin-columns">
+      <section className="admin-panel">
+        <div className="eyebrow">SCHOOL STRUCTURE</div><h2>Create a class</h2>
+        <label>Class or stream name<input value={className} onChange={(e) => setClassName(e.target.value)} placeholder="e.g. Form 2 East" /></label>
+        <label>Grade or form<input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. Form 2" /></label>
+        <button className="button button-primary" disabled={busy} onClick={createClass}>Create class</button>
+        <h3 className="admin-subheading">Classes</h3>
+        {classes.length ? classes.map((item) => <div className="admin-list-row" key={item.id}><b>{item.name}</b><span>{item.grade}</span></div>) : <p className="muted tiny">No classes created yet.</p>}
+      </section>
+      <section className="admin-panel">
+        <div className="eyebrow">SCHOOL ACCOUNTS</div><h2>Create an account</h2>
+        <label>Full name<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></label>
+        <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>Temporary password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" /></label>
+        <label>Role<select value={role} onChange={(e) => setRole(e.target.value as 'student' | 'teacher' | 'admin')}><option value="student">Student</option><option value="teacher">Teacher</option><option value="admin">School administrator</option></select></label>
+        {role !== 'admin' && <label>Assigned class<select value={classId} onChange={(e) => setClassId(e.target.value)}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.grade}</option>)}</select></label>}
+        <button className="button button-primary" disabled={busy || (role !== 'admin' && !classes.length)} onClick={createUser}>Create account</button>
+        <p className="tiny muted">Use a unique temporary password and give it to the account holder securely. Production account invitation and recovery are not yet implemented.</p>
+      </section>
+    </div>
+    <section className="admin-panel admin-users">
+      <div className="section-heading"><div><div className="eyebrow">DIRECTORY</div><h2>School accounts</h2></div><button className="text-button" onClick={refresh}>Refresh</button></div>
+      {users.length ? <div className="admin-user-list">{users.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.displayName}</b><small>{item.email}</small></div><span>{item.role} · {item.className ?? 'School-wide'}</span></div>)}</div> : <p className="muted tiny">No accounts available.</p>}
+    </section>
+    {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
   </main>;
 }
 
