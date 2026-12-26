@@ -39,6 +39,7 @@ if (!enabled) {
     pool = createPool();
     await applyMigrations(pool);
     await seedDemoData(pool);
+    await pool.query('INSERT INTO curriculum_reviewers (user_id, granted_by) VALUES ($1, $1) ON CONFLICT (user_id) DO UPDATE SET is_active = true', [IDS.admin]);
 
     const [secondStudentHash, secondTeacherHash, secondAdminHash] = await Promise.all([
       bcrypt.hash(secondTenant.password, 4),
@@ -238,8 +239,18 @@ if (!enabled) {
       [framework.rows[0].id]
     );
     const topicCode = `IMPORT-${randomUUID().slice(0, 8)}`;
+    const documentId = randomUUID();
+    await pool.query(`INSERT INTO curriculum_documents
+      (id, source_id, title, canonical_url, discovered_from, source_version, rights_status,
+       acquisition_status, extraction_status, extracted_text_key, created_by)
+      VALUES ($1, $2, 'KICD Geography design test document',
+        'https://kicd.ac.ke/wp-content/uploads/test/grade-10-geography.pdf', 
+        (SELECT canonical_url FROM curriculum_sources WHERE id = $2),
+        'KICD senior design test snapshot', 'metadata_only', 'acquired', 'extracted', $3, $4)`,
+      [documentId, source.rows[0].id, `${documentId}.extracted.txt`, IDS.admin]);
     const payload = {
       sourceId: source.rows[0].id,
+      documentId,
       sourceSha256: 'b'.repeat(64),
       sourceVersion: 'KICD senior design test snapshot',
       parserVersion: 'campusos-structured-import-test-1',
@@ -341,6 +352,36 @@ if (!enabled) {
     assert.equal(batches.rowCount, 2);
     assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
     assert.ok(batches.rows.every((batch) => batch.source_version === payload.sourceVersion));
+
+    const unauthorizedQueue = await app.inject({ method: 'GET', url: '/api/v1/admin/curriculum/review-queue',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(unauthorizedQueue.statusCode, 403);
+    const documentApproved = await app.inject({ method: 'POST', url: `/api/v1/admin/curriculum/documents/${documentId}/review`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { decision: 'approved', notes: 'The source file and extraction metadata were checked.' } });
+    assert.equal(documentApproved.statusCode, 200);
+    const rightsBlocked = await app.inject({ method: 'POST', url: `/api/v1/admin/curriculum/import-batches/${staged.batchId}/review`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { decision: 'approved' } });
+    assert.equal(rightsBlocked.statusCode, 409);
+    assert.equal(rightsBlocked.json().error.code, 'CONTENT_RIGHTS_NOT_CLEARED');
+    const rightsRecorded = await app.inject({ method: 'PATCH', url: `/api/v1/admin/curriculum/sources/${source.rows[0].id}/rights`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { licenseStatus: 'open_license', evidenceUrl: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/',
+        notes: 'Official evidence was reviewed and confirms open reuse rights for this source.' } });
+    assert.equal(rightsRecorded.statusCode, 200);
+    const batchApproved = await app.inject({ method: 'POST', url: `/api/v1/admin/curriculum/import-batches/${staged.batchId}/review`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { decision: 'approved', notes: 'Reviewed source locators and all staged learning records.' } });
+    assert.equal(batchApproved.statusCode, 200);
+    assert.equal(batchApproved.json().status, 'approved');
+    const publishedTopic = await pool.query('SELECT status FROM curriculum_topics WHERE id = $1', [imported.rows[0].id]);
+    assert.equal(publishedTopic.rows[0].status, 'published');
+    const publishedOutcomes = await pool.query('SELECT status FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence', [imported.rows[0].id]);
+    assert.equal(publishedOutcomes.rows[0].status, 'published');
+    const learnerTopics = await app.inject({ method: 'GET', url: `/api/v1/curriculum/topics?levelId=${level.rows[0].id}&subjectId=${subject.rows[0].id}`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.ok(learnerTopics.json().topics.some((item) => item.id === imported.rows[0].id));
+    const learnerOutcomes = await app.inject({ method: 'GET', url: `/api/v1/curriculum/topics/${imported.rows[0].id}/outcomes`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(learnerOutcomes.json().outcomes.length, 1);
 
     const juniorLevel = await pool.query(
       "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-7'",
