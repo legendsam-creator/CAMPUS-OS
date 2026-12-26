@@ -42,6 +42,22 @@ function validateRecords(records) {
       if (seenOutcomes.has(outcome.code)) throw new Error(`Duplicate outcome in topic ${topic.code}: ${outcome.code}`);
       seenOutcomes.add(outcome.code);
     }
+    for (const [field, items] of [['learningExperiences', topic.learningExperiences ?? []], ['assessmentRubrics', topic.assessmentRubrics ?? []]]) {
+      if (!Array.isArray(items) || items.length > 100) throw new Error(`Invalid ${field} list for curriculum topic: ${topic.code}`);
+      const seen = new Set();
+      for (const item of items) {
+        requiredText(item.code, `${field}.code`, 120);
+        requiredText(field === 'learningExperiences' ? item.description : item.criteria, `${field}.content`, 5000);
+        requiredText(item.sourceLocator ?? topic.sourceLocator, `${field}.sourceLocator`, 500);
+        if (!Number.isInteger(item.sequence) || item.sequence < 1) throw new Error(`${field} sequence must be a positive integer.`);
+        if (seen.has(item.code)) throw new Error(`Duplicate ${field} code in topic ${topic.code}: ${item.code}`);
+        seen.add(item.code);
+        if (field === 'assessmentRubrics' && item.performanceLevels !== undefined &&
+            (!Array.isArray(item.performanceLevels) && (typeof item.performanceLevels !== 'object' || item.performanceLevels === null))) {
+          throw new Error('Assessment rubric performanceLevels must be an array or object.');
+        }
+      }
+    }
   }
 }
 
@@ -63,7 +79,7 @@ export async function stageCurriculumImport(pool, {
 
   const client = await pool.connect();
   const batchId = randomUUID();
-  const counts = { topicsSeen: records.length, topicsInserted: 0, topicsSkipped: 0, outcomesSeen: 0, outcomesInserted: 0, outcomesSkipped: 0 };
+  const counts = { topicsSeen: records.length, topicsInserted: 0, topicsSkipped: 0, outcomesSeen: 0, outcomesInserted: 0, outcomesSkipped: 0, learningExperiencesSeen: 0, learningExperiencesInserted: 0, learningExperiencesSkipped: 0, assessmentRubricsSeen: 0, assessmentRubricsInserted: 0, assessmentRubricsSkipped: 0 };
   try {
     await client.query('BEGIN');
     const source = await client.query(
@@ -144,6 +160,35 @@ export async function stageCurriculumImport(pool, {
         );
         if (result.rowCount) counts.outcomesInserted++;
         else counts.outcomesSkipped++;
+      }
+
+      for (const experience of topic.learningExperiences ?? []) {
+        counts.learningExperiencesSeen++;
+        const result = await client.query(
+          `INSERT INTO curriculum_learning_experiences
+             (id, topic_id, code, description, sequence, source_id, source_locator, source_version, import_batch_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (topic_id, code) DO NOTHING RETURNING id`,
+          [randomUUID(), topicId, experience.code.trim(), experience.description.trim(), experience.sequence,
+            sourceId, (experience.sourceLocator ?? topic.sourceLocator).trim(), topic.sourceVersion.trim(), batchId]
+        );
+        if (result.rowCount) counts.learningExperiencesInserted++;
+        else counts.learningExperiencesSkipped++;
+      }
+
+      for (const rubric of topic.assessmentRubrics ?? []) {
+        counts.assessmentRubricsSeen++;
+        const result = await client.query(
+          `INSERT INTO curriculum_assessment_rubrics
+             (id, topic_id, code, criteria, performance_levels, sequence, source_id, source_locator, source_version, import_batch_id)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)
+           ON CONFLICT (topic_id, code) DO NOTHING RETURNING id`,
+          [randomUUID(), topicId, rubric.code.trim(), rubric.criteria.trim(),
+            JSON.stringify(rubric.performanceLevels ?? []), rubric.sequence, sourceId,
+            (rubric.sourceLocator ?? topic.sourceLocator).trim(), topic.sourceVersion.trim(), batchId]
+        );
+        if (result.rowCount) counts.assessmentRubricsInserted++;
+        else counts.assessmentRubricsSkipped++;
       }
     }
 
