@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { createPool } from '../src/db.mjs';
 import { IDS, seedDemoData } from '../src/seed.mjs';
+import { seedCurriculum } from '../src/curriculum.mjs';
 import { buildApp } from '../src/server.mjs';
 import { applyMigrations } from '../src/migrations.mjs';
 
@@ -170,6 +171,32 @@ if (!enabled) {
     assert.ok(juniorCodes.includes('INTEGRATED_SCIENCE'));
     assert.ok(juniorCodes.includes('PRE_TECHNICAL_STUDIES'));
     assert.ok(juniorCodes.includes('SOCIAL_STUDIES'));
+  });
+
+  test('re-running the CBC catalogue seed preserves reviewed curriculum content', async () => {
+    const framework = await pool.query("SELECT id FROM curriculum_frameworks WHERE code = 'KE-CBC-CBE'");
+    const grade10 = await pool.query(
+      "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-10'",
+      [framework.rows[0].id]
+    );
+    const geography = await pool.query(
+      "SELECT id FROM curriculum_subjects WHERE framework_id = $1 AND code = 'GEOGRAPHY'",
+      [framework.rows[0].id]
+    );
+    const topicId = randomUUID();
+    await pool.query(
+      `INSERT INTO curriculum_topics (id, framework_id, level_id, subject_id, code, title, description, sequence, status)
+       VALUES ($1, $2, $3, $4, 'TEST-REVIEWED', 'Reviewed Geography topic', 'Reviewed test content.', 999, 'reviewed')`,
+      [topicId, framework.rows[0].id, grade10.rows[0].id, geography.rows[0].id]
+    );
+    await seedCurriculum(pool);
+    const preserved = await pool.query(
+      'SELECT status, title FROM curriculum_topics WHERE id = $1',
+      [topicId]
+    );
+    assert.equal(preserved.rowCount, 1);
+    assert.equal(preserved.rows[0].status, 'reviewed');
+    assert.equal(preserved.rows[0].title, 'Reviewed Geography topic');
   });
 
   test('student note can sync to the server', async () => {

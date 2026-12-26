@@ -174,8 +174,6 @@ export async function seedCurriculum(pool) {
     await client.query('DELETE FROM curriculum_level_subjects WHERE level_id IN (SELECT id FROM curriculum_levels WHERE framework_id = $1)', [framework.id]);
     await client.query('DELETE FROM curriculum_subject_pathways WHERE subject_id IN (SELECT id FROM curriculum_subjects WHERE framework_id = $1)', [framework.id]);
     await client.query('DELETE FROM curriculum_pathways WHERE framework_id = $1', [framework.id]);
-    await client.query('DELETE FROM curriculum_levels WHERE framework_id = $1', [framework.id]);
-    await client.query('DELETE FROM curriculum_subjects WHERE framework_id = $1', [framework.id]);
 
     const pathwayIds = new Map();
     for (let index = 0; index < pathways.length; index++) {
@@ -196,7 +194,9 @@ export async function seedCurriculum(pool) {
       levelIds.set(level.code, id);
       await client.query(
         `INSERT INTO curriculum_levels (id, framework_id, code, name, sequence, stage, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence,
+           stage = EXCLUDED.stage, description = EXCLUDED.description`,
         [id, framework.id, level.code, level.name, index + 1, level.stage, level.description]
       );
     }
@@ -209,7 +209,9 @@ export async function seedCurriculum(pool) {
       subjectIds.set(subject.code, id);
       await client.query(
         `INSERT INTO curriculum_subjects (id, framework_id, code, name, sequence, category, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence,
+           category = EXCLUDED.category, description = EXCLUDED.description`,
         [id, framework.id, subject.code, subject.name, index + 1, subject.category,
           'Learning area listed in the KICD curriculum catalogue. Follow the linked grade-level curriculum design for detailed strands, sub-strands and expected learning outcomes.']
       );
