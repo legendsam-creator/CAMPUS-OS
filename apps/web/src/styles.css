@@ -54,6 +54,40 @@
 .curriculum-subject-note {
   font-size: .78rem !important;
 }
+.curriculum-source-list {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line, rgba(255,255,255,.12));
+}
+.curriculum-source-list h3 {
+  margin: 0 0 .7rem;
+  font-size: .95rem;
+}
+.curriculum-source-card {
+  margin: .55rem 0;
+  padding: .8rem .9rem;
+  border: 1px solid var(--line, rgba(255,255,255,.12));
+  border-radius: 12px;
+  background: var(--panel-raised, rgba(255,255,255,.025));
+}
+.curriculum-source-card > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.curriculum-source-card p {
+  margin: .4rem 0;
+  color: var(--muted, #a9a9a9);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.curriculum-source-card a {
+  color: var(--gold, #d7b56d);
+  font-size: .82rem;
+  font-weight: 650;
+}
 .pathway-tags {
   display: flex;
   flex-wrap: wrap;
