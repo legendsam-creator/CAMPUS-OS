@@ -66,7 +66,7 @@ function validateRecords(records) {
  * It never publishes content and never overwrites an existing topic/outcome.
  */
 export async function stageCurriculumImport(pool, {
-  sourceId, sourceSha256, sourceVersion, parserVersion, records, warnings = []
+  sourceId, sourceSha256, sourceVersion, parserVersion, records, warnings = [], documentId = null
 }) {
   if (!uuidPattern.test(sourceId ?? '')) throw new Error('A valid curriculum source ID is required.');
   if (!sha256Pattern.test(sourceSha256 ?? '')) throw new Error('Source checksum must be a lowercase SHA-256 hex digest.');
@@ -76,6 +76,7 @@ export async function stageCurriculumImport(pool, {
     throw new Error('Import warnings must be an array of short text messages.');
   }
   validateRecords(records);
+  if (documentId !== null && !uuidPattern.test(documentId)) throw new Error('A valid curriculum document ID is required.');
 
   const client = await pool.connect();
   const batchId = randomUUID();
@@ -88,13 +89,22 @@ export async function stageCurriculumImport(pool, {
     );
     if (!source.rowCount) throw new Error('Curriculum source was not found.');
 
+    if (documentId) {
+      const document = await client.query(
+        `SELECT id FROM curriculum_documents WHERE id = $1 AND source_id = $2
+           AND acquisition_status = 'acquired' AND extraction_status = 'extracted' FOR SHARE`,
+        [documentId, sourceId]
+      );
+      if (!document.rowCount) throw new Error('The linked document must belong to this source, be acquired and have a complete text extraction.');
+    }
+
     const createdBatch = await client.query(
       `INSERT INTO curriculum_import_batches
-         (id, source_id, source_sha256, source_version, parser_version, status, warnings)
-       VALUES ($1, $2, $3, $4, $5, 'staged', $6::jsonb)
+         (id, source_id, source_sha256, source_version, parser_version, status, warnings, document_id)
+       VALUES ($1, $2, $3, $4, $5, 'staged', $6::jsonb, $7)
        ON CONFLICT (source_id, source_sha256, parser_version) DO NOTHING
        RETURNING id`,
-      [batchId, sourceId, sourceSha256, sourceVersion.trim(), parserVersion, JSON.stringify(warnings)]
+      [batchId, sourceId, sourceSha256, sourceVersion.trim(), parserVersion, JSON.stringify(warnings), documentId]
     );
     if (!createdBatch.rowCount) {
       const existing = await client.query(
