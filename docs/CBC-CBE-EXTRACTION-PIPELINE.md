@@ -48,7 +48,7 @@ The commands run in the API workspace and require `DATABASE_URL`. The repository
    npm run curriculum:acquire -- <document-id>
    ```
 
-   Downloads are limited to HTTPS KICD hosts and Google document hosts linked from the registered KICD catalogue, with redirects revalidated at every hop. Only PDF and DOCX payloads are accepted; maximum file size is 80 MB. The service checks file signatures, stores a UUID-named original in private local storage and records byte size, MIME type and SHA-256.
+   Discovery reads the catalogue's document anchors, including KICD's Google Drive `/file/d/<id>/preview` links, and normalizes them to download endpoints. Downloads are limited to HTTPS KICD and Google document hosts linked from the registered catalogue; every redirect is revalidated, including Google Docs download subdomains. Only PDF and DOCX payloads are accepted; maximum file size is 80 MB. The service verifies the PDF magic header or DOCX ZIP local-file signature, stores a UUID-named original in private local storage and records byte size, MIME type and SHA-256. Unit tests cover live catalogue link shape, subject matching, redirect allowlisting, size limits and file signatures.
 
 3. **Extract** the acquired document:
 
