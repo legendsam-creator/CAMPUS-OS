@@ -258,13 +258,26 @@ if (!enabled) {
           description: 'Interpret a geographical source using evidence.',
           sequence: 1,
           sourceLocator: 'Senior School Geography design, page 23'
+        }],
+        learningExperiences: [{
+          code: 'EXPERIENCE-1',
+          description: 'Interpret a locally sourced map and discuss observed patterns.',
+          sequence: 1,
+          sourceLocator: 'Senior School Geography design, page 25'
+        }],
+        assessmentRubrics: [{
+          code: 'RUBRIC-1',
+          criteria: 'Uses relevant evidence to support a geographical interpretation.',
+          performanceLevels: [{ level: 'Beginning', descriptor: 'Identifies a feature.' }, { level: 'Proficient', descriptor: 'Explains a pattern with evidence.' }],
+          sequence: 1,
+          sourceLocator: 'Senior School Geography design, page 26'
         }]
       }]
     };
     const staged = await stageCurriculumImport(pool, payload);
     assert.equal(staged.status, 'needs_review');
     assert.equal(staged.recordCounts.topicsInserted, 1);
-    assert.equal(staged.recordCounts.outcomesInserted, 1);
+    assert.equal(staged.recordCounts.outcomesInserted, 1);\n    assert.equal(staged.recordCounts.learningExperiencesInserted, 1);\n    assert.equal(staged.recordCounts.assessmentRubricsInserted, 1);
     const imported = await pool.query(
       'SELECT id, status, source_id, source_locator, import_batch_id FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND code = $3',
       [level.rows[0].id, subject.rows[0].id, topicCode]
@@ -299,6 +312,14 @@ if (!enabled) {
     assert.equal(reparse.recordCounts.outcomesSkipped, 1);
     const importedOutcomes = await pool.query('SELECT code FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence', [imported.rows[0].id]);
     assert.deepEqual(importedOutcomes.rows.map((row) => row.code), ['OUTCOME-1', 'OUTCOME-2']);
+    const experiences = await pool.query('SELECT code, status, source_locator FROM curriculum_learning_experiences WHERE topic_id = $1', [imported.rows[0].id]);
+    assert.deepEqual(experiences.rows.map((row) => row.code), ['EXPERIENCE-1']);
+    assert.equal(experiences.rows[0].status, 'draft');
+    assert.equal(experiences.rows[0].source_locator, 'Senior School Geography design, page 25');
+    const rubrics = await pool.query('SELECT code, status, performance_levels FROM curriculum_assessment_rubrics WHERE topic_id = $1', [imported.rows[0].id]);
+    assert.deepEqual(rubrics.rows.map((row) => row.code), ['RUBRIC-1']);
+    assert.equal(rubrics.rows[0].status, 'draft');
+    assert.equal(rubrics.rows[0].performance_levels.length, 2);
     const batches = await pool.query(
       'SELECT status, source_version, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
       [source.rows[0].id, [staged.batchId, reparse.batchId]]
