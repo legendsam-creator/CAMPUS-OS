@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import bcrypt from 'bcryptjs';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 const apiPrefix = '/api/v1';
 
@@ -46,6 +46,10 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   };
   const teacherOnly = async (request, reply) => {
     if (request.user?.role !== 'teacher') return safeError(reply, 403, 'This action is only available to teacher accounts.', 'FORBIDDEN');
+  };
+
+  const adminOnly = async (request, reply) => {
+    if (request.user?.role !== 'admin') return safeError(reply, 403, 'This action is only available to school administrators.', 'FORBIDDEN');
   };
 
   app.get('/health', async () => ({ ok: true, service: 'campusos-api', mode: 'development-demo' }));
@@ -255,6 +259,169 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       type: 'submission.marked', entityType: 'submission', entityId: request.params.submissionId,
       details: { score: request.body.score } });
     return { submission: result.rows[0] };
+  });
+
+
+  app.get(`${apiPrefix}/admin/overview`, { preHandler: [authenticate, adminOnly] }, async (request) => {
+    const schoolId = request.user.schoolId;
+    const result = await pool.query(
+      `SELECT
+         (SELECT count(*) FROM classes WHERE school_id = $1) AS classes,
+         (SELECT count(*) FROM users WHERE school_id = $1 AND is_active = true) AS users,
+         (SELECT count(*) FROM resources WHERE school_id = $1) AS resources,
+         (SELECT count(*) FROM assignments WHERE school_id = $1) AS assignments,
+         (SELECT count(*) FROM submissions WHERE school_id = $1) AS submissions`,
+      [schoolId]
+    );
+    return { overview: Object.fromEntries(Object.entries(result.rows[0]).map(([key, value]) => [key, Number(value)])) };
+  });
+
+  app.get(`${apiPrefix}/admin/classes`, { preHandler: [authenticate, adminOnly] }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, name, grade, created_at AS "createdAt"
+       FROM classes WHERE school_id = $1 ORDER BY grade, name`,
+      [request.user.schoolId]
+    );
+    return { classes: result.rows };
+  });
+
+  app.post(`${apiPrefix}/admin/classes`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { body: { type: 'object', required: ['name', 'grade'], additionalProperties: false,
+      properties: { name: { type: 'string', minLength: 1, maxLength: 100 }, grade: { type: 'string', minLength: 1, maxLength: 50 } } } }
+  }, async (request, reply) => {
+    const id = randomUUID();
+    try {
+      const result = await pool.query(
+        `INSERT INTO classes (id, school_id, name, grade)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, name, grade, created_at AS "createdAt"`,
+        [id, request.user.schoolId, request.body.name.trim(), request.body.grade.trim()]
+      );
+      return reply.code(201).send({ class: result.rows[0] });
+    } catch (error) {
+      if (error.code === '23505') return safeError(reply, 409, 'A class with that name already exists in this school.', 'CLASS_EXISTS');
+      throw error;
+    }
+  });
+
+  app.get(`${apiPrefix}/admin/users`, { preHandler: [authenticate, adminOnly] }, async (request) => {
+    const result = await pool.query(
+      `SELECT u.id, u.display_name AS "displayName", u.email, u.role, u.is_active AS "isActive",
+              u.class_id AS "classId", c.name AS "className", u.created_at AS "createdAt"
+       FROM users u LEFT JOIN classes c ON c.id = u.class_id AND c.school_id = u.school_id
+       WHERE u.school_id = $1 ORDER BY u.role, u.display_name`,
+      [request.user.schoolId]
+    );
+    return { users: result.rows };
+  });
+
+  app.post(`${apiPrefix}/admin/users`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { body: { type: 'object', required: ['displayName', 'email', 'password', 'role'], additionalProperties: false,
+      properties: {
+        displayName: { type: 'string', minLength: 2, maxLength: 120 },
+        email: { type: 'string', minLength: 3, maxLength: 254 },
+        password: { type: 'string', minLength: 12, maxLength: 200 },
+        role: { type: 'string', enum: ['student', 'teacher', 'admin'] },
+        classId: { type: 'string', format: 'uuid' }
+      } } }
+  }, async (request, reply) => {
+    const { displayName, email, password, role } = request.body;
+    const classId = request.body.classId ?? null;
+    if (role !== 'admin' && !classId) return safeError(reply, 400, 'Students and teachers must be assigned to a class.', 'CLASS_REQUIRED');
+    if (role === 'admin' && classId) return safeError(reply, 400, 'School administrator accounts do not belong to a class.', 'ADMIN_CLASS_NOT_ALLOWED');
+    if (classId) {
+      const classResult = await pool.query(
+        'SELECT id FROM classes WHERE id = $1 AND school_id = $2',
+        [classId, request.user.schoolId]
+      );
+      if (!classResult.rowCount) return safeError(reply, 400, 'Choose a class belonging to this school.', 'INVALID_CLASS');
+    }
+    const id = randomUUID();
+    const passwordHash = await bcrypt.hash(password, 12);
+    try {
+      const result = await pool.query(
+        `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, display_name AS "displayName", email, role, class_id AS "classId", is_active AS "isActive"`,
+        [id, request.user.schoolId, classId, displayName.trim(), email.trim().toLowerCase(), passwordHash, role]
+      );
+      return reply.code(201).send({ user: result.rows[0] });
+    } catch (error) {
+      if (error.code === '23505') return safeError(reply, 409, 'An account with that email address already exists.', 'EMAIL_EXISTS');
+      throw error;
+    }
+  });
+
+  app.get(`${apiPrefix}/teacher/resources`, { preHandler: [authenticate, teacherOnly] }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const result = await pool.query(
+      `SELECT id, title, subject, content, version, is_published AS "isPublished", updated_at AS "updatedAt"
+       FROM resources WHERE school_id = $1 AND class_id = $2 ORDER BY updated_at DESC`,
+      [request.user.schoolId, request.user.classId]
+    );
+    return { resources: result.rows };
+  });
+
+  app.post(`${apiPrefix}/teacher/resources`, {
+    preHandler: [authenticate, teacherOnly],
+    schema: { body: { type: 'object', required: ['title', 'subject', 'content'], additionalProperties: false,
+      properties: {
+        title: { type: 'string', minLength: 1, maxLength: 180 },
+        subject: { type: 'string', minLength: 1, maxLength: 80 },
+        content: { type: 'string', minLength: 1, maxLength: 100000 },
+        isPublished: { type: 'boolean' }
+      } } }
+  }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const id = randomUUID();
+    const result = await pool.query(
+      `INSERT INTO resources (id, school_id, class_id, title, subject, content, is_published)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, title, subject, content, version, is_published AS "isPublished", updated_at AS "updatedAt"`,
+      [id, request.user.schoolId, request.user.classId, request.body.title.trim(),
+        request.body.subject.trim(), request.body.content, request.body.isPublished ?? false]
+    );
+    await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+      type: 'resource.created', entityType: 'resource', entityId: id,
+      details: { subject: request.body.subject.trim(), isPublished: request.body.isPublished ?? false } });
+    return reply.code(201).send({ resource: result.rows[0] });
+  });
+
+  app.get(`${apiPrefix}/teacher/assignments`, { preHandler: [authenticate, teacherOnly] }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const result = await pool.query(
+      `SELECT id, title, instructions, due_at AS "dueAt", status, created_at AS "createdAt"
+       FROM assignments WHERE school_id = $1 AND class_id = $2 ORDER BY created_at DESC`,
+      [request.user.schoolId, request.user.classId]
+    );
+    return { assignments: result.rows };
+  });
+
+  app.post(`${apiPrefix}/teacher/assignments`, {
+    preHandler: [authenticate, teacherOnly],
+    schema: { body: { type: 'object', required: ['title', 'instructions'], additionalProperties: false,
+      properties: {
+        title: { type: 'string', minLength: 1, maxLength: 180 },
+        instructions: { type: 'string', minLength: 1, maxLength: 10000 },
+        dueAt: { type: 'string', format: 'date-time' },
+        status: { type: 'string', enum: ['draft', 'published'] }
+      } } }
+  }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const id = randomUUID();
+    const result = await pool.query(
+      `INSERT INTO assignments (id, school_id, class_id, title, instructions, due_at, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, title, instructions, due_at AS "dueAt", status, created_at AS "createdAt"`,
+      [id, request.user.schoolId, request.user.classId, request.body.title.trim(), request.body.instructions,
+        request.body.dueAt ?? null, request.body.status ?? 'draft', request.user.sub]
+    );
+    await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+      type: 'assignment.created', entityType: 'assignment', entityId: id,
+      details: { status: request.body.status ?? 'draft' } });
+    return reply.code(201).send({ assignment: result.rows[0] });
   });
 
   app.setNotFoundHandler((request, reply) => safeError(reply, 404, 'Route not found.', 'NOT_FOUND'));
