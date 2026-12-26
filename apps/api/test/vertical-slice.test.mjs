@@ -533,6 +533,52 @@ if (!enabled) {
     assert.equal(studentDenied.statusCode, 403);
   });
 
+  test('teacher attendance is roster-validated, auditable and isolated by school', async () => {
+    const attendanceDate = '2026-12-15';
+    const response = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { attendanceDate, records: [
+        { studentId: IDS.student, status: 'present' }
+      ] } });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().recordsSubmitted, 1);
+    assert.equal(response.json().session.attendanceDate, attendanceDate);
+    assert.deepEqual(response.json().summary, [{ status: 'present', count: 1 }]);
+
+    const teacherRecords = await app.inject({ method: 'GET', url: `/api/v1/teacher/attendance?attendanceDate=${attendanceDate}`,
+      headers: { authorization: `Bearer ${teacherToken}` } });
+    assert.equal(teacherRecords.statusCode, 200);
+    assert.equal(teacherRecords.json().records.length, 1);
+    assert.equal(teacherRecords.json().records[0].studentId, IDS.student);
+
+    const studentRecords = await app.inject({ method: 'GET', url: '/api/v1/student/attendance',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(studentRecords.statusCode, 200);
+    assert.equal(studentRecords.json().records.some((record) => record.attendanceDate === attendanceDate), true);
+
+    const crossSchool = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { attendanceDate: '2026-12-16', records: [
+        { studentId: secondTenant.studentId, status: 'present' }
+      ] } });
+    assert.equal(crossSchool.statusCode, 400);
+    assert.equal(crossSchool.json().error.code, 'INVALID_CLASS_ROSTER');
+
+    const duplicate = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { attendanceDate: '2026-12-17', records: [
+        { studentId: IDS.student, status: 'present' },
+        { studentId: IDS.student, status: 'late' }
+      ] } });
+    assert.equal(duplicate.statusCode, 400);
+    assert.equal(duplicate.json().error.code, 'DUPLICATE_STUDENT');
+
+    const studentWriteDenied = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { attendanceDate: '2026-12-18', records: [{ studentId: IDS.student, status: 'present' }] } });
+    assert.equal(studentWriteDenied.statusCode, 403);
+  });
+
   test('teacher can author and publish class resources and assignments', async () => {
     const resource = await app.inject({ method: 'POST', url: '/api/v1/teacher/resources',
       headers: { authorization: `Bearer ${teacherToken}` }, payload: {
