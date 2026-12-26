@@ -136,7 +136,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
 
   useEffect(() => {
     let active = true;
-    if (selected) void getAll('drafts').then((all) => { if (active) setDraft(all.find((d) => d.assignmentId === selected.id)?.content ?? ''); });
+    if (selected) void getAll(accountKey, 'drafts').then((all) => { if (active) setDraft(all.find((d) => d.assignmentId === selected.id)?.content ?? ''); });
     return () => { active = false; };
   }, [selected?.id]);
 
@@ -144,7 +144,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
     if (!selected || !draft.trim()) { setError('Choose an assignment and enter your answer before submitting.'); return; }
     const pending = { clientSubmissionId: crypto.randomUUID(), assignmentId: selected.id, content: draft.trim(),
       submittedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
-    await putOne('pendingSubmissions', pending);
+    await putOne(accountKey, 'pendingSubmissions', pending);
     await removeOne(accountKey, 'drafts', selected.id);
     setDraft(''); setError(''); setMessage(online ? 'Submission queued for server acknowledgement…' : 'Submission saved locally. It will upload when you reconnect.');
     await refreshLocal();
