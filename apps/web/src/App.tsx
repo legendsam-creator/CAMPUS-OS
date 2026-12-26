@@ -38,7 +38,7 @@ export default function App() {
     {!token || !user ? <Login onLogin={signIn} error={loginError} busy={busy} /> : <>
       <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : 'Teacher workspace.'}</h1><p>Signed in as {user.displayName}</p></div>
         <button className="button button-quiet" onClick={signOut}>Sign out</button></div>
-      {user.role === 'student' ? <StudentWorkspace token={token} online={online} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
+      {user.role === 'student' ? <StudentWorkspace token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
     </>}
     <footer>CampusOS · Fictional demonstration data only · Not approved for real school operations</footer>
   </div>;
@@ -59,7 +59,7 @@ function Login({ onLogin, error, busy }: { onLogin: (email: string, password: st
     </section></main>;
 }
 
-function StudentWorkspace({ token, online }: { token: string; online: boolean }) {
+function StudentWorkspace({ token, online, accountKey }: { token: string; online: boolean; accountKey: string }) {
   const [resources, setResources] = useState<Resource[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [notes, setNotes] = useState<LocalNote[]>([]);
@@ -75,11 +75,11 @@ function StudentWorkspace({ token, online }: { token: string; online: boolean })
   const selected = assignments.find((a) => a.id === selectedAssignment) ?? assignments[0];
 
   const refreshLocal = useCallback(async () => {
-    setResources(await getAll('resources'));
-    setAssignments(await getAll('assignments'));
-    setNotes(await getAll('notes'));
-    const saved = await getAll('submissions');
-    const pending = await getAll('pendingSubmissions');
+    setResources(await getAll(accountKey, 'resources'));
+    setAssignments(await getAll(accountKey, 'assignments'));
+    setNotes(await getAll(accountKey, 'notes'));
+    const saved = await getAll(accountKey, 'submissions');
+    const pending = await getAll(accountKey, 'pendingSubmissions');
     setSubmissions([
       ...saved,
       ...pending.map((p) => ({ id: p.clientSubmissionId, assignmentId: p.assignmentId, status: 'submitted' as const,
@@ -95,9 +95,9 @@ function StudentWorkspace({ token, online }: { token: string; online: boolean })
         api<{ assignments: Assignment[] }>('/student/assignments', token),
         api<{ submissions: Submission[] }>('/student/submissions', token)
       ]);
-      for (const item of r.resources) await putOne('resources', item);
-      for (const item of a.assignments) await putOne('assignments', item);
-      for (const item of s.submissions) await putOne('submissions', item);
+      for (const item of r.resources) await putOne(accountKey, 'resources', item);
+      for (const item of a.assignments) await putOne(accountKey, 'assignments', item);
+      for (const item of s.submissions) await putOne(accountKey, 'submissions', item);
       await refreshLocal();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh from server.'); }
   }, [online, token, refreshLocal]);
@@ -108,7 +108,7 @@ function StudentWorkspace({ token, online }: { token: string; online: boolean })
     if (!online) { setMessage('You are offline. Your work remains saved on this device.'); return; }
     setSyncing(true); setError('');
     try {
-      const result = await syncPending(token);
+      const result = await syncPending(token, accountKey);
       await refreshServer();
       await refreshLocal();
       setMessage(`${result.syncedNotes} note(s) and ${result.syncedSubmissions} submission(s) synchronised.`);
@@ -123,15 +123,15 @@ function StudentWorkspace({ token, online }: { token: string; online: boolean })
     if (!noteTitle.trim()) { setError('Enter a title for your note.'); return; }
     const clientNoteId = crypto.randomUUID();
     const note = { clientNoteId, title: noteTitle.trim(), content: noteContent, updatedAt: new Date().toISOString(), syncState: 'local' as const };
-    await putOne('notes', note);
-    await putOne('pendingNotes', { clientNoteId, title: note.title, content: note.content });
+    await putOne(accountKey, 'notes', note);
+    await putOne(accountKey, 'pendingNotes', { clientNoteId, title: note.title, content: note.content });
     setMessage('Note saved on this device.'); setError(''); await refreshLocal();
     if (online) await syncNow();
   };
 
   const saveDraft = async (value: string) => {
     setDraft(value);
-    if (selected) await putOne('drafts', { assignmentId: selected.id, content: value, updatedAt: new Date().toISOString() });
+    if (selected) await putOne(accountKey, 'drafts', { assignmentId: selected.id, content: value, updatedAt: new Date().toISOString() });
   };
 
   useEffect(() => {
@@ -145,7 +145,7 @@ function StudentWorkspace({ token, online }: { token: string; online: boolean })
     const pending = { clientSubmissionId: crypto.randomUUID(), assignmentId: selected.id, content: draft.trim(),
       submittedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
     await putOne('pendingSubmissions', pending);
-    await removeOne('drafts', selected.id);
+    await removeOne(accountKey, 'drafts', selected.id);
     setDraft(''); setError(''); setMessage(online ? 'Submission queued for server acknowledgement…' : 'Submission saved locally. It will upload when you reconnect.');
     await refreshLocal();
     if (online) await syncNow();
