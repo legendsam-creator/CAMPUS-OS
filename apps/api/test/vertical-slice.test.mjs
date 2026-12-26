@@ -292,6 +292,21 @@ if (!enabled) {
     );
     assert.equal(batches.rowCount, 2);
     assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
+
+    await assert.rejects(
+      stageCurriculumImport(pool, {
+        ...payload,
+        sourceSha256: 'c'.repeat(64),
+        parserVersion: 'campusos-structured-import-invalid-test',
+        records: [{ ...payload.records[0], levelId: randomUUID() }]
+      }),
+      /does not match an offered level\/subject/
+    );
+    const rolledBack = await pool.query(
+      'SELECT id FROM curriculum_import_batches WHERE source_id = $1 AND source_sha256 = $2',
+      [source.rows[0].id, 'c'.repeat(64)]
+    );
+    assert.equal(rolledBack.rowCount, 0);
   });
 
   test('re-running the CBC catalogue seed preserves reviewed curriculum content', async () => {
