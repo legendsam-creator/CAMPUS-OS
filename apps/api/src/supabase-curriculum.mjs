@@ -31,8 +31,8 @@ function mapRightsStatus(value) {
   return 'restricted';
 }
 
-export function createSupabaseCurriculumClient({ url, serviceRoleKey, bucket = DEFAULT_BUCKET }, fetchImpl = fetch) {
-  if (!url || !serviceRoleKey) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.');
+export function createSupabaseCurriculumClient({ url, adminKey, bucket = DEFAULT_BUCKET }, fetchImpl = fetch) {
+  if (!url || !adminKey) throw new Error('SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) are required.');
   const base = new URL(url);
   if (base.protocol !== 'https:' || base.username || base.password || base.pathname !== '/') {
     throw new Error('SUPABASE_URL must be a clean HTTPS project URL.');
@@ -43,8 +43,8 @@ export function createSupabaseCurriculumClient({ url, serviceRoleKey, bucket = D
     const response = await fetchImpl(projectUrl + path, {
       method,
       headers: {
-        apikey: serviceRoleKey,
-        authorization: 'Bearer ' + serviceRoleKey,
+        apikey: adminKey,
+        ...(adminKey.startsWith('sb_secret_') ? {} : { authorization: 'Bearer ' + adminKey }),
         ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }),
         ...headers
       },
@@ -213,14 +213,14 @@ export function createSupabaseCurriculumClient({ url, serviceRoleKey, bucket = D
 
 export function getSupabaseCurriculumClient(env = process.env, fetchImpl = fetch) {
   const url = env.SUPABASE_URL;
-  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url && !serviceRoleKey) return null;
-  if (!url || !serviceRoleKey) {
-    throw new Error('Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable Supabase curriculum storage.');
+  const adminKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url && !adminKey) return null;
+  if (!url || !adminKey) {
+    throw new Error('Set SUPABASE_URL and SUPABASE_SECRET_KEY (or the legacy SUPABASE_SERVICE_ROLE_KEY) to enable Supabase curriculum storage.');
   }
   return createSupabaseCurriculumClient({
     url,
-    serviceRoleKey,
+    adminKey,
     bucket: env.SUPABASE_CURRICULUM_BUCKET || DEFAULT_BUCKET
   }, fetchImpl);
 }

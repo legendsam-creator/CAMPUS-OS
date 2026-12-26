@@ -4,15 +4,16 @@ import { createSupabaseCurriculumClient, getSupabaseCurriculumClient } from '../
 
 test('requires a complete server-only Supabase configuration', () => {
   assert.equal(getSupabaseCurriculumClient({}), null);
-  assert.throws(() => getSupabaseCurriculumClient({ SUPABASE_URL: 'https://example.supabase.co' }), /both SUPABASE_URL/);
-  assert.throws(() => createSupabaseCurriculumClient({ url: 'http://example.supabase.co', serviceRoleKey: 'secret' }), /HTTPS/);
+  assert.ok(getSupabaseCurriculumClient({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_test_key' }));
+  assert.throws(() => getSupabaseCurriculumClient({ SUPABASE_URL: 'https://example.supabase.co' }), /SUPABASE_SECRET_KEY/);
+  assert.throws(() => createSupabaseCurriculumClient({ url: 'http://example.supabase.co', adminKey: 'secret' }), /HTTPS/);
 });
 
 test('uploads an original and upserts its provenance metadata without exposing the key in the URL', async () => {
   const calls = [];
   const client = createSupabaseCurriculumClient({
     url: 'https://project.supabase.co',
-    serviceRoleKey: 'server-secret',
+    adminKey: 'sb_secret_test_key',
     bucket: 'curriculum-private'
   }, async (url, options) => {
     calls.push({ url: String(url), options });
@@ -48,8 +49,9 @@ test('uploads an original and upserts its provenance metadata without exposing t
   assert.equal(result.id, '11111111-1111-4111-8111-111111111111');
   assert.equal(calls.length, 3);
   assert.equal(calls[1].options.headers['x-upsert'], 'true');
-  assert.equal(calls[1].options.headers.apikey, 'server-secret');
-  assert.equal(calls[1].url.includes('server-secret'), false);
+  assert.equal(calls[1].options.headers.apikey, 'sb_secret_test_key');
+  assert.equal(calls[1].options.headers.authorization, undefined);
+  assert.equal(calls[1].url.includes('sb_secret_test_key'), false);
   assert.equal(calls[2].options.headers.prefer, 'resolution=merge-duplicates,return=representation');
 });
 
@@ -57,7 +59,7 @@ test('records page text and comparison results as review-required, never auto-ma
   const calls = [];
   const client = createSupabaseCurriculumClient({
     url: 'https://project.supabase.co',
-    serviceRoleKey: 'server-secret'
+    adminKey: 'server-secret'
   }, async (url, options) => {
     calls.push({ url: String(url), options });
     if (String(url).includes('/rest/v1/curriculum_extraction_runs?select=id')) {
@@ -81,4 +83,16 @@ test('records page text and comparison results as review-required, never auto-ma
   assert.equal(comparisons[0].comparison_status, 'review_required');
   assert.equal(comparisons[1].comparison_status, 'unreadable');
   assert.equal(comparisons[0].original_page_sha256, null);
+});
+
+test('legacy service role keys retain the bearer header for backward compatibility', async () => {
+  const client = createSupabaseCurriculumClient({
+    url: 'https://project.supabase.co',
+    adminKey: 'legacy-service-role-jwt'
+  }, async (_url, options) => {
+    assert.equal(options.headers.apikey, 'legacy-service-role-jwt');
+    assert.equal(options.headers.authorization, 'Bearer legacy-service-role-jwt');
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+  await client.downloadOriginal('documents/example.pdf').catch(() => {});
 });
