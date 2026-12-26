@@ -352,10 +352,22 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
 
 type AdminClass = { id: string; name: string; grade: string };
 type AdminUser = { id: string; displayName: string; email: string; role: string; className: string | null; isActive: boolean };
-type AdminOverview = { classes: number; users: number; resources: number; assignments: number; submissions: number };
+type AdminOverview = { classes: number; users: number; resources: number; assignments: number; submissions: number; academicYears: number; terms: number };
+type AdminAcademicYear = { id: string; name: string; startDate: string; endDate: string; status: 'planned' | 'active' | 'closed' };
+type AdminTerm = { id: string; academicYearId: string; name: string; sequence: number; startDate: string; endDate: string; status: 'planned' | 'active' | 'closed' };
 
 function AdminWorkspace({ token }: { token: string }) {
-  const [overview, setOverview] = useState<AdminOverview>({ classes: 0, users: 0, resources: 0, assignments: 0, submissions: 0 });
+  const [overview, setOverview] = useState<AdminOverview>({ classes: 0, users: 0, resources: 0, assignments: 0, submissions: 0, academicYears: 0, terms: 0 });
+  const [academicYears, setAcademicYears] = useState<AdminAcademicYear[]>([]);
+  const [selectedAcademicYearId, setSelectedAcademicYearId] = useState('');
+  const [terms, setTerms] = useState<AdminTerm[]>([]);
+  const [academicYearName, setAcademicYearName] = useState('');
+  const [academicYearStart, setAcademicYearStart] = useState('');
+  const [academicYearEnd, setAcademicYearEnd] = useState('');
+  const [termName, setTermName] = useState('');
+  const [termSequence, setTermSequence] = useState('1');
+  const [termStart, setTermStart] = useState('');
+  const [termEnd, setTermEnd] = useState('');
   const [classes, setClasses] = useState<AdminClass[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [className, setClassName] = useState('');
@@ -371,21 +383,68 @@ function AdminWorkspace({ token }: { token: string }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [summary, classResult, userResult] = await Promise.all([
+      const [summary, classResult, userResult, yearResult] = await Promise.all([
         api<{ overview: AdminOverview }>('/admin/overview', token),
         api<{ classes: AdminClass[] }>('/admin/classes', token),
-        api<{ users: AdminUser[] }>('/admin/users', token)
+        api<{ users: AdminUser[] }>('/admin/users', token),
+        api<{ academicYears: AdminAcademicYear[] }>('/admin/academic-years', token)
       ]);
       setOverview(summary.overview);
       setClasses(classResult.classes);
       setUsers(userResult.users);
+      setAcademicYears(yearResult.academicYears);
+      setSelectedAcademicYearId((current) => current && yearResult.academicYears.some((item) => item.id === current)
+        ? current : yearResult.academicYears[0]?.id ?? '');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load school administration data.'); }
   }, [token]);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
+    if (!selectedAcademicYearId) { setTerms([]); return; }
+    let active = true;
+    void api<{ terms: AdminTerm[] }>(`/admin/academic-years/${selectedAcademicYearId}/terms`, token)
+      .then((result) => { if (active) setTerms(result.terms); })
+      .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Could not load academic terms.'); });
+    return () => { active = false; };
+  }, [selectedAcademicYearId, token]);
+  useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
+
+  const createAcademicYear = async () => {
+    if (!academicYearName.trim() || !academicYearStart || !academicYearEnd) {
+      setError('Enter an academic year name and date range.'); return;
+    }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ academicYear: AdminAcademicYear }>('/admin/academic-years', token, {
+        method: 'POST', body: JSON.stringify({ name: academicYearName.trim(), startDate: academicYearStart, endDate: academicYearEnd })
+      });
+      setAcademicYearName(''); setAcademicYearStart(''); setAcademicYearEnd('');
+      setSelectedAcademicYearId(result.academicYear.id);
+      setMessage(`Created ${result.academicYear.name}.`);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Academic year creation failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const createTerm = async () => {
+    if (!selectedAcademicYearId || !termName.trim() || !termStart || !termEnd) {
+      setError('Select an academic year and enter the term details.'); return;
+    }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ term: AdminTerm }>(`/admin/academic-years/${selectedAcademicYearId}/terms`, token, {
+        method: 'POST', body: JSON.stringify({ name: termName.trim(), sequence: Number(termSequence), startDate: termStart, endDate: termEnd })
+      });
+      setTermName(''); setTermStart(''); setTermEnd('');
+      setMessage(`Created ${result.term.name}.`);
+      const updated = await api<{ terms: AdminTerm[] }>(`/admin/academic-years/${selectedAcademicYearId}/terms`, token);
+      setTerms(updated.terms);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Term creation failed.'); }
+    finally { setBusy(false); }
+  };
 
   const createClass = async () => {
     if (!className.trim() || !grade.trim()) { setError('Enter a class name and grade.'); return; }
@@ -445,6 +504,40 @@ function AdminWorkspace({ token }: { token: string }) {
         <p className="tiny muted">Use a unique temporary password and give it to the account holder securely. Production account invitation and recovery are not yet implemented.</p>
       </section>
     </div>
+    <section className="admin-panel admin-calendar">
+      <div className="eyebrow">ACADEMIC CALENDAR</div><h2>Academic years and terms</h2>
+      <div className="admin-calendar-grid">
+        <div>
+          <h3 className="admin-subheading">Create academic year</h3>
+          <label>Year name<input value={academicYearName} onChange={(e) => setAcademicYearName(e.target.value)} placeholder="e.g. Academic Year 2027" /></label>
+          <label>Start date<input type="date" value={academicYearStart} onChange={(e) => setAcademicYearStart(e.target.value)} /></label>
+          <label>End date<input type="date" value={academicYearEnd} onChange={(e) => setAcademicYearEnd(e.target.value)} /></label>
+          <button className="button button-primary" disabled={busy} onClick={createAcademicYear}>Create academic year</button>
+        </div>
+        <div>
+          <h3 className="admin-subheading">Manage terms</h3>
+          <label>Academic year<select value={selectedAcademicYearId} onChange={(e) => setSelectedAcademicYearId(e.target.value)}>
+            <option value="">Select academic year</option>
+            {academicYears.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.status}</option>)}
+          </select></label>
+          <label>Term name<input value={termName} onChange={(e) => setTermName(e.target.value)} placeholder="e.g. Term 1" /></label>
+          <label>Sequence<select value={termSequence} onChange={(e) => setTermSequence(e.target.value)}>{[1, 2, 3, 4, 5, 6].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label>Start date<input type="date" value={termStart} onChange={(e) => setTermStart(e.target.value)} /></label>
+          <label>End date<input type="date" value={termEnd} onChange={(e) => setTermEnd(e.target.value)} /></label>
+          <button className="button button-primary" disabled={busy || !selectedAcademicYearId} onClick={createTerm}>Create term</button>
+        </div>
+      </div>
+      <div className="admin-calendar-lists">
+        <div><h3 className="admin-subheading">Academic years</h3>
+          {academicYears.map((item) => <div className="admin-list-row" key={item.id}><b>{item.name}</b><span>{item.startDate} – {item.endDate} · {item.status}</span></div>)}
+          {!academicYears.length && <p className="muted tiny">No academic years configured.</p>}
+        </div>
+        <div><h3 className="admin-subheading">Terms</h3>
+          {terms.map((item) => <div className="admin-list-row" key={item.id}><b>{item.sequence}. {item.name}</b><span>{item.startDate} – {item.endDate} · {item.status}</span></div>)}
+          {!terms.length && <p className="muted tiny">Select an academic year to view its terms.</p>}
+        </div>
+      </div>
+    </section>
     <section className="admin-panel admin-users">
       <div className="section-heading"><div><div className="eyebrow">DIRECTORY</div><h2>School accounts</h2></div><button className="text-button" onClick={refresh}>Refresh</button></div>
       {users.length ? <div className="admin-user-list">{users.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.displayName}</b><small>{item.email}</small></div><span>{item.role} · {item.className ?? 'School-wide'}</span></div>)}</div> : <p className="muted tiny">No accounts available.</p>}
