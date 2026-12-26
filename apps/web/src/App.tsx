@@ -283,18 +283,72 @@ function AdminWorkspace({ token }: { token: string }) {
 
 function TeacherWorkspace({ token, online }: { token: string; online: boolean }) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [resources, setResources] = useState<Resource[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [resourceTitle, setResourceTitle] = useState('');
+  const [resourceSubject, setResourceSubject] = useState('');
+  const [resourceContent, setResourceContent] = useState('');
+  const [resourcePublished, setResourcePublished] = useState(true);
+  const [assignmentTitle, setAssignmentTitle] = useState('');
+  const [assignmentInstructions, setAssignmentInstructions] = useState('');
+  const [assignmentDueAt, setAssignmentDueAt] = useState('');
+  const [assignmentStatus, setAssignmentStatus] = useState<'draft' | 'published'>('draft');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [creating, setCreating] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!online) return;
-    try { const result = await api<{ submissions: Submission[] }>('/teacher/submissions', token); setSubmissions(result.submissions); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not load submissions.'); }
+    try {
+      const [inbox, resourceResult, assignmentResult] = await Promise.all([
+        api<{ submissions: Submission[] }>('/teacher/submissions', token),
+        api<{ resources: Resource[] }>('/teacher/resources', token),
+        api<{ assignments: Assignment[] }>('/teacher/assignments', token)
+      ]);
+      setSubmissions(inbox.submissions);
+      setResources(resourceResult.resources);
+      setAssignments(assignmentResult.assignments);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load teacher workspace.'); }
   }, [online, token]);
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const createResource = async () => {
+    if (!resourceTitle.trim() || !resourceSubject.trim() || !resourceContent.trim()) {
+      setError('Enter a title, subject and resource content.'); return;
+    }
+    setCreating(true); setError(''); setMessage('');
+    try {
+      await api('/teacher/resources', token, { method: 'POST', body: JSON.stringify({
+        title: resourceTitle.trim(), subject: resourceSubject.trim(), content: resourceContent,
+        isPublished: resourcePublished
+      }) });
+      setResourceTitle(''); setResourceSubject(''); setResourceContent('');
+      setMessage(resourcePublished ? 'Learning resource published to your class.' : 'Learning resource saved as a draft.');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Resource creation failed.'); }
+    finally { setCreating(false); }
+  };
+
+  const createAssignment = async () => {
+    if (!assignmentTitle.trim() || !assignmentInstructions.trim()) {
+      setError('Enter an assignment title and instructions.'); return;
+    }
+    setCreating(true); setError(''); setMessage('');
+    const payload: { title: string; instructions: string; status: 'draft' | 'published'; dueAt?: string } = {
+      title: assignmentTitle.trim(), instructions: assignmentInstructions, status: assignmentStatus
+    };
+    if (assignmentDueAt) payload.dueAt = new Date(assignmentDueAt).toISOString();
+    try {
+      await api('/teacher/assignments', token, { method: 'POST', body: JSON.stringify(payload) });
+      setAssignmentTitle(''); setAssignmentInstructions(''); setAssignmentDueAt('');
+      setMessage(assignmentStatus === 'published' ? 'Assignment published to your class.' : 'Assignment saved as a draft.');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Assignment creation failed.'); }
+    finally { setCreating(false); }
+  };
 
   const mark = async (item: Submission) => {
     const score = Number(scores[item.id]);
@@ -308,9 +362,37 @@ function TeacherWorkspace({ token, online }: { token: string; online: boolean })
     finally { setBusyId(''); }
   };
 
-  return <main className="teacher-layout"><div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Submission inbox</h2><p className="muted">Only submissions from your assigned demo class are shown.</p></div><button className="button button-quiet" onClick={refresh} disabled={!online}>Refresh inbox</button></div>
-    {!online && <div className="notice">Teacher marking requires an active connection in this milestone.</div>}
-    {submissions.length === 0 ? <div className="empty-card">No student submissions yet. Sign out and submit work using the student demo account.</div> : submissions.map((s) => <article className="teacher-submission" key={s.id}><div className="submission-top"><div><div className="eyebrow">{s.assignmentTitle}</div><h3>{s.studentName}</h3></div><span className={s.status === 'marked' ? 'state-good' : 'state-warn'}>{s.status === 'marked' ? 'Marked' : 'Awaiting review'}</span></div><blockquote>{s.content}</blockquote>
+  return <main className="teacher-layout">
+    <div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Teaching workspace</h2><p className="muted">Create class materials, publish assignments and review learner work.</p></div><button className="button button-quiet" onClick={refresh} disabled={!online}>Refresh workspace</button></div>
+    {!online && <div className="notice">Teacher authoring and marking require an active connection in this milestone.</div>}
+    <div className="teacher-authoring-grid">
+      <section className="panel">
+        <div className="eyebrow">LEARNING MATERIALS</div><h2>Create a resource</h2>
+        <label>Resource title<input value={resourceTitle} onChange={(e) => setResourceTitle(e.target.value)} placeholder="Lesson or resource title" /></label>
+        <label>Subject<input value={resourceSubject} onChange={(e) => setResourceSubject(e.target.value)} placeholder="e.g. Mathematics" /></label>
+        <label>Learning content<textarea rows={6} value={resourceContent} onChange={(e) => setResourceContent(e.target.value)} placeholder="Write original learning content for your class." /></label>
+        <label className="teacher-check"><input type="checkbox" checked={resourcePublished} onChange={(e) => setResourcePublished(e.target.checked)} /> Publish immediately to students</label>
+        <button className="button button-primary" disabled={!online || creating} onClick={createResource}>Save resource</button>
+      </section>
+      <section className="panel">
+        <div className="eyebrow">CLASSWORK</div><h2>Create an assignment</h2>
+        <label>Assignment title<input value={assignmentTitle} onChange={(e) => setAssignmentTitle(e.target.value)} placeholder="Assignment title" /></label>
+        <label>Instructions<textarea rows={6} value={assignmentInstructions} onChange={(e) => setAssignmentInstructions(e.target.value)} placeholder="Explain what learners need to do." /></label>
+        <label>Due date<input type="datetime-local" value={assignmentDueAt} onChange={(e) => setAssignmentDueAt(e.target.value)} /></label>
+        <label>Publication<select value={assignmentStatus} onChange={(e) => setAssignmentStatus(e.target.value as 'draft' | 'published')}><option value="draft">Save as draft</option><option value="published">Publish to students</option></select></label>
+        <button className="button button-primary" disabled={!online || creating} onClick={createAssignment}>Save assignment</button>
+      </section>
+    </div>
+    <div className="teacher-authoring-grid teacher-lists">
+      <section className="panel"><div className="section-heading"><div><div className="eyebrow">YOUR CLASS</div><h2>Resources</h2></div><span className="count-tag">{resources.length}</span></div>
+        {resources.length ? resources.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.subject}</small></div><span>{(item as Resource & { isPublished?: boolean }).isPublished ? 'Published' : 'Draft'}</span></div>) : <p className="muted tiny">No resources created yet.</p>}
+      </section>
+      <section className="panel"><div className="section-heading"><div><div className="eyebrow">YOUR CLASS</div><h2>Assignments</h2></div><span className="count-tag">{assignments.length}</span></div>
+        {assignments.length ? assignments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'No due date'}</small></div><span>{item.status}</span></div>) : <p className="muted tiny">No assignments created yet.</p>}
+      </section>
+    </div>
+    <div className="section-heading space-top"><div><div className="eyebrow">ASSESSMENT</div><h2>Submission inbox</h2></div><span className="count-tag">{submissions.length} submissions</span></div>
+    {submissions.length === 0 ? <div className="empty-card">No student submissions yet. Student work appears here after it reaches the school server.</div> : submissions.map((s) => <article className="teacher-submission" key={s.id}><div className="submission-top"><div><div className="eyebrow">{s.assignmentTitle}</div><h3>{s.studentName}</h3></div><span className={s.status === 'marked' ? 'state-good' : 'state-warn'}>{s.status === 'marked' ? 'Marked' : 'Awaiting review'}</span></div><blockquote>{s.content}</blockquote>
       {s.status === 'submitted' ? <div className="mark-grid"><label>Score / 100<input type="number" min="0" max="100" value={scores[s.id] ?? ''} onChange={(e) => setScores((v) => ({ ...v, [s.id]: e.target.value }))} /></label><label>Feedback<textarea rows={3} value={feedback[s.id] ?? ''} onChange={(e) => setFeedback((v) => ({ ...v, [s.id]: e.target.value }))} placeholder="Give specific feedback…" /></label><button className="button button-primary" disabled={!online || busyId === s.id} onClick={() => mark(s)}>{busyId === s.id ? 'Saving…' : 'Return marked work'}</button></div> : <div className="feedback-box"><b>Returned: {s.score}/100</b><p>{s.feedback}</p></div>}
     </article>)}
     {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
