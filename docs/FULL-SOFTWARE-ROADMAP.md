@@ -97,7 +97,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 
 ### P3 — Kenyan curriculum and content
 - Versioned CBC/CBE structure from Early Years through Senior School, including the three Senior School pathways and grade-level learning-area mappings.
-- Maintain an attributed, stage-specific KICD source registry, SHA-256-identified import batches, parser/version metadata, warnings and source locators on ingested topics/outcomes.
+- Maintain an attributed, stage-specific KICD source registry, SHA-256-identified and deduplicated import batches, parser/version metadata, warnings and source locators on ingested topics/outcomes. A structured import service stages records as drafts and never overwrites existing reviewed material.
 - Build the controlled document retrieval, parsing, human-review and approval workflow for official KICD strands, sub-strands, specific learning outcomes, suggested learning experiences and assessment rubrics; publish only after review and rights checks.
 - Original, reviewed content for each approved subject/level.
 - Content metadata, attribution/licensing and release workflow.
