@@ -579,6 +579,59 @@ if (!enabled) {
     assert.equal(studentWriteDenied.statusCode, 403);
   });
 
+
+  test('attendance roster returns unmarked learners and rejects incomplete registers', async () => {
+    const attendanceDate = '2026-12-19';
+    const roster = await app.inject({ method: 'GET', url: `/api/v1/teacher/attendance/roster?attendanceDate=${attendanceDate}`,
+      headers: { authorization: `Bearer ${teacherToken}` } });
+    assert.equal(roster.statusCode, 200);
+    assert.equal(roster.json().students.length, 1);
+    assert.equal(roster.json().students[0].status, 'unmarked');
+
+    const incomplete = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { attendanceDate, records: [] } });
+    assert.notEqual(incomplete.statusCode, 200);
+  });
+
+  test('teacher subject allocations and timetable periods enforce school ownership and conflict rules', async () => {
+    const createdYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { name: `Timetable Test Year ${randomUUID()}`, startDate: '2026-01-01', endDate: '2026-12-31', status: 'active' } });
+    assert.equal(createdYear.statusCode, 201);
+    const term = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${createdYear.json().academicYear.id}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { name: 'Timetable Test Term', sequence: 1, startDate: '2026-01-05', endDate: '2026-04-05', status: 'active' } });
+    assert.equal(term.statusCode, 201);
+
+    const allocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'MATHEMATICS', subjectName: 'Mathematics' } });
+    assert.equal(allocation.statusCode, 201);
+    const duplicate = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'MATHEMATICS', subjectName: 'Mathematics' } });
+    assert.equal(duplicate.statusCode, 409);
+
+    const entryPayload = { termId: term.json().term.id, assignmentId: allocation.json().assignment.id,
+      weekday: 1, periodNumber: 1, startsAt: '08:00', endsAt: '08:40', room: 'Room 1' };
+    const entry = await app.inject({ method: 'POST', url: '/api/v1/admin/timetable',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: entryPayload });
+    assert.equal(entry.statusCode, 201);
+    const conflict = await app.inject({ method: 'POST', url: '/api/v1/admin/timetable',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: entryPayload });
+    assert.equal(conflict.statusCode, 409);
+
+    const otherSchoolRead = await app.inject({ method: 'GET', url: `/api/v1/admin/timetable?termId=${term.json().term.id}`,
+      headers: { authorization: `Bearer ${secondAdminToken}` } });
+    assert.equal(otherSchoolRead.statusCode, 200);
+    assert.equal(otherSchoolRead.json().entries.length, 0);
+    const studentDenied = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'SCIENCE', subjectName: 'Science' } });
+    assert.equal(studentDenied.statusCode, 403);
+  });
+
   test('teacher can author and publish class resources and assignments', async () => {
     const resource = await app.inject({ method: 'POST', url: '/api/v1/teacher/resources',
       headers: { authorization: `Bearer ${teacherToken}` }, payload: {
