@@ -249,7 +249,8 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
       const result = await syncPending(token, accountKey);
       await refreshServer();
       await refreshLocal();
-      setMessage(`${result.syncedNotes} note(s) and ${result.syncedSubmissions} submission(s) synchronised.`);
+      const failed = result.failedNotes.length + result.failedSubmissions.length;
+      setMessage(`${result.syncedNotes} note(s) and ${result.syncedSubmissions} submission(s) synchronised.${failed ? ` ${failed} item(s) remain queued for retry.` : ''}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Sync did not finish. Your local copy is retained.');
     } finally { setSyncing(false); }
