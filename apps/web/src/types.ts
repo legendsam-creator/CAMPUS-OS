@@ -6,3 +6,9 @@ export interface Receipt { receiptId: string; submissionId: string; contentSha25
 export interface Submission { id: string; assignmentId: string; assignmentTitle?: string; studentId?: string; studentName?: string; content?: string; status: 'submitted' | 'marked'; submittedAt?: string; receivedAt?: string; receipt?: Receipt; score: number | null; feedback: string | null; markedAt?: string | null; }
 export interface LocalNote { clientNoteId: string; title: string; content: string; updatedAt: string; syncState: 'local' | 'synced'; }
 export interface PendingSubmission { clientSubmissionId: string; assignmentId: string; content: string; submittedAt: string; createdAt: string; }
+
+export interface CurriculumFramework { id: string; code: string; name: string; jurisdiction: string; version: string; status: string; }
+export interface CurriculumLevel { id: string; frameworkId: string; code: string; name: string; sequence: number; }
+export interface CurriculumSubject { id: string; frameworkId: string; code: string; name: string; sequence: number; }
+export interface CurriculumTopic { id: string; levelId: string; subjectId: string; code: string; title: string; description: string; sequence: number; status: string; }
+export interface CurriculumOutcome { id: string; topicId: string; code: string; description: string; sequence: number; }
