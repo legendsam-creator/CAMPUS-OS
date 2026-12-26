@@ -50,6 +50,8 @@ The commands run in the API workspace and require `DATABASE_URL`. The repository
 
    Discovery reads the catalogue's document anchors, including KICD's Google Drive `/file/d/<id>/preview` links, and normalizes them to download endpoints. Downloads are limited to HTTPS KICD and Google document hosts linked from the registered catalogue; every redirect is revalidated, including Google Docs download subdomains. Only PDF and DOCX payloads are accepted; maximum file size is 80 MB. The service verifies the PDF magic header or DOCX ZIP local-file signature, stores a UUID-named original in private local storage and records byte size, MIME type and SHA-256. Unit tests cover live catalogue link shape, subject matching, redirect allowlisting, size limits and file signatures.
 
+When both `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set on the API server, acquisition uploads the original to the private Supabase bucket `curriculum-private` instead of relying on local storage. The database records the Supabase document ID, bucket, object path and checksum in the local document metadata. The service-role key is server-only; never put it in `VITE_*` variables or browser code. If these variables are absent, the CLI retains its local-storage development fallback.
+
 3. **Extract** the acquired document:
 
    ```bash
@@ -62,7 +64,7 @@ The commands run in the API workspace and require `DATABASE_URL`. The repository
    npm run curriculum:extract -- <document-id> --ocr
    ```
 
-   OCR fallback requires locally installed Poppler `pdftoppm` and Tesseract with English language data. OCR is marked in extraction warnings; it is not a substitute for human comparison with the source. OCR is limited to 120 pages per run. The current extractor does not preserve full table layout, images, diagrams or page coordinates; reviewers must verify those against the original.
+   OCR fallback requires locally installed Poppler `pdftoppm` and Tesseract with English language data. OCR is marked in extraction warnings; it is not a substitute for human comparison with the source. OCR is limited to 120 pages per run. The current extractor does not preserve full table layout, images, diagrams or page coordinates; reviewers must verify those against the original. When Supabase is configured, extracted page text, page hashes, extraction-run metadata and per-page comparison states are also written to the Supabase curriculum tables. Extracted pages with readable text are marked `review_required`, not `match`; pages with little text are marked `unreadable`. This is a review queue signal, not an automated proof that the extracted page matches the original.
 
 4. **Review the source document.** A reviewer uses the CampusOS administration console to preview extracted text, check the original KICD document and record a decision. A document cannot be approved for structured import until it has been acquired and fully extracted. Scanned pages with missing text remain in `review_required` until resolved.
 
@@ -78,7 +80,7 @@ The commands run in the API workspace and require `DATABASE_URL`. The repository
 
 ## Private storage and access control
 
-Set `CURRICULUM_STORAGE_DIR` to a private, backed-up directory outside the web root. The default is `.data/curriculum` relative to the API workspace. The directory is ignored by Git; never commit source PDFs, DOCX files or extracted text. Restrict filesystem access to the API operator and authorized curriculum reviewers.
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the API runtime to enable private Supabase Storage. The bucket defaults to `curriculum-private`; override with `SUPABASE_CURRICULUM_BUCKET` only if the target bucket has matching private access policies and PDF/DOCX MIME restrictions. The service-role key bypasses RLS and must remain server-side, stored in the deployment platform's encrypted secret store. Never add it to Git, frontend `VITE_*` variables, logs or client bundles. If Supabase variables are absent, the CLI uses `CURRICULUM_STORAGE_DIR` as a local development fallback. Set that directory outside the web root, keep it ignored by Git and restrict filesystem access.
 
 The database stores document metadata and storage keys, not the original binary. Back up the database and the private document directory together. A missing local file makes its acquisition/extraction record incomplete.
 
