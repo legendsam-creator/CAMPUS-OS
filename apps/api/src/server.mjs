@@ -281,7 +281,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
        FROM curriculum_sources s
        LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object(
-           'id', b.id, 'status', b.status, 'sourceSha256', b.source_sha256, 'parserVersion', b.parser_version,
+           'id', b.id, 'status', b.status, 'sourceSha256', b.source_sha256, 'sourceVersion', b.source_version, 'parserVersion', b.parser_version,
            'recordCounts', b.record_counts, 'warnings', b.warnings,
            'startedAt', b.started_at, 'completedAt', b.completed_at
          ) ORDER BY b.created_at DESC) AS items
