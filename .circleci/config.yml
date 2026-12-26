@@ -30,21 +30,35 @@ jobs:
             node --check apps/api/src/seed.mjs
             node --check apps/api/test/vertical-slice.test.mjs
       - run:
-          name: Wait for the temporary PostgreSQL service
+          name: Wait for PostgreSQL to accept SQL queries
           command: |
             node --input-type=module <<'NODE'
-            import net from 'node:net';
-            const deadline = Date.now() + 60000;
+            import pg from 'pg';
+
+            const deadline = Date.now() + 90000;
+            let connected = false;
+
             while (Date.now() < deadline) {
-              const ready = await new Promise((resolve) => {
-                const socket = net.connect(5432, '127.0.0.1');
-                socket.once('connect', () => { socket.end(); resolve(true); });
-                socket.once('error', () => resolve(false));
+              const client = new pg.Client({
+                connectionString: process.env.DATABASE_URL,
+                connectionTimeoutMillis: 3000
               });
-              if (ready) process.exit(0);
-              await new Promise((resolve) => setTimeout(resolve, 1000));
+
+              try {
+                await client.connect();
+                await client.query('SELECT 1');
+                connected = true;
+                await client.end();
+                break;
+              } catch {
+                try { await client.end(); } catch {}
+                await new Promise((resolve) => setTimeout(resolve, 1500));
+              }
             }
-            throw new Error('PostgreSQL did not become ready within 60 seconds.');
+
+            if (!connected) {
+              throw new Error('PostgreSQL did not become query-ready within 90 seconds.');
+            }
             NODE
       - run:
           name: Run API integration and tenant-isolation tests
