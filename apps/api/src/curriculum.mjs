@@ -274,10 +274,18 @@ export async function seedCurriculum(pool) {
             ? 'Availability and learner choice follow the applicable KICD grade-level design and school provision.'
             : 'Refer to the linked KICD grade-level design for current learning outcomes and assessment guidance.');
         await client.query(
-          `INSERT INTO curriculum_level_subjects (level_id, subject_id, offering_type, official_design_url, notes)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (level_id, subject_id) DO NOTHING`,
-          [levelId, subjectId, offeringType(subject, level.stage), designUrl(level.stage), note]
+          `INSERT INTO curriculum_level_subjects
+             (level_id, subject_id, offering_type, official_design_url, notes, catalogue_status, catalogue_version, source_locator)
+           VALUES ($1, $2, $3, $4, $5, 'verified', $6, $7)
+           ON CONFLICT (level_id, subject_id) DO UPDATE SET
+             offering_type = EXCLUDED.offering_type,
+             official_design_url = EXCLUDED.official_design_url,
+             notes = EXCLUDED.notes,
+             catalogue_status = EXCLUDED.catalogue_status,
+             catalogue_version = EXCLUDED.catalogue_version,
+             source_locator = EXCLUDED.source_locator`,
+          [levelId, subjectId, offeringType(subject, level.stage), designUrl(level.stage), note,
+            'KICD online curriculum catalogue checked 2026-12-26', `${level.name} > ${subject.name}`]
         );
       }
     }
