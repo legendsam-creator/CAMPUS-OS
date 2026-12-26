@@ -77,3 +77,27 @@ export function extractKicdDocumentLinks(html, catalogueUrl) {
 
   return [...found.values()];
 }
+
+function hasWholeToken(value, token) {
+  return new RegExp('(^|[^a-z0-9])' + token + '($|[^a-z0-9])', 'i').test(value);
+}
+
+export function matchCurriculumSubject(title, offeredRows) {
+  const aliases = {
+    cre: 'christian religious education',
+    hre: 'hindu religious education',
+    ire: 'islamic religious education',
+    ict: 'information communication technology',
+    mandarin: 'mandarin chinese'
+  };
+  const normalizedTitle = title.toLowerCase();
+  return offeredRows.find((row) => {
+    const name = String(row.name ?? '').toLowerCase();
+    const code = String(row.code ?? '');
+    if (name && normalizedTitle.includes(name)) return true;
+    if (code && hasWholeToken(title, code)) return true;
+    return Object.entries(aliases).some(([alias, expandedName]) =>
+      hasWholeToken(title, alias) && name === expandedName
+    );
+  }) ?? null;
+}
