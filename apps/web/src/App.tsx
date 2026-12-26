@@ -230,6 +230,36 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
   </section>;
 }
 
+
+function ActiveTimetable({ token, role, online }: { token: string; role: 'teacher' | 'student'; online: boolean }) {
+  const [entries, setEntries] = useState<Array<{ id: string; className?: string; subjectName: string; teacherName?: string; weekday: number; periodNumber: number; startsAt: string; endsAt: string; room: string | null }>>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!online) return;
+    setLoading(true);
+    try {
+      const result = await api<{ entries: typeof entries }>(`/${role}/timetable`, token);
+      setEntries(result.entries);
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load the active timetable.'); }
+    finally { setLoading(false); }
+  }, [online, role, token]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const days = ['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  return <section className="panel">
+    <div className="section-heading"><div><div className="eyebrow">ACTIVE TERM</div><h2>{role === 'teacher' ? 'My teaching timetable' : 'My class timetable'}</h2></div><button className="button button-quiet" onClick={refresh} disabled={!online || loading}>Refresh</button></div>
+    {!online && <p className="muted tiny">Connect to load the current timetable.</p>}
+    {entries.map((entry) => <div className="admin-list-row" key={entry.id}>
+      <div><b>{days[entry.weekday]} · Period {entry.periodNumber}: {entry.subjectName}</b>
+        <small>{entry.startsAt}–{entry.endsAt}{entry.className ? ` · ${entry.className}` : ''}{entry.teacherName ? ` · ${entry.teacherName}` : ''}</small>
+      </div><span>{entry.room ?? 'Room not set'}</span>
+    </div>)}
+    {online && !loading && !entries.length && <p className="muted tiny">No timetable has been published for the active term yet.</p>}
+    {error && <div className="error-banner">{error}</div>}
+  </section>;
+}
+
 function StudentWorkspace({ token, online, accountKey }: { token: string; online: boolean; accountKey: string }) {
   const [resources, setResources] = useState<Resource[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -329,6 +359,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
   return <main className="workspace-grid">
     <div className="curriculum-span"><CurriculumBrowser token={token} accountKey={accountKey} online={online} /></div>
     <section className="main-column">
+      <ActiveTimetable token={token} role="student" online={online} />
       <div className="section-heading"><div><div className="eyebrow">YOUR MATERIALS</div><h2>Learning resources</h2></div><span className="count-tag">{resources.length} cached</span></div>
       {resources.length ? resources.map((r) => <article className="resource-card" key={r.id}><div className="resource-icon">↗</div><div><div className="eyebrow">{r.subject} · VERSION {r.version}</div><h3>{r.title}</h3><p>{r.content}</p></div><span className="cache-label">Available offline</span></article>) : <div className="empty-card">No resources cached yet. Sign in while connected to download your class resources.</div>}
       <div className="section-heading space-top"><div><div className="eyebrow">PERSONAL WORK</div><h2>Notebook</h2></div><span className="count-tag">Saved locally first</span></div>
@@ -811,6 +842,7 @@ function TeacherWorkspace({ token, online, accountKey }: { token: string; online
     <div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Teaching workspace</h2><p className="muted">Create class materials, publish assignments and review learner work.</p></div><button className="button button-quiet" onClick={refresh}>Refresh workspace</button></div>
     {!online && <div className="notice">Authoring and marking require a connection. Previously downloaded class materials remain available from this device.</div>}
     <TeacherAttendanceRegister token={token} online={online} />
+    <ActiveTimetable token={token} role="teacher" online={online} />
     <div className="teacher-authoring-grid">
       <section className="panel">
         <div className="eyebrow">LEARNING MATERIALS</div><h2>Create a resource</h2>
