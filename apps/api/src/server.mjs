@@ -408,6 +408,56 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     })), sessionId: result.rows[0]?.sessionId ?? null };
   });
 
+  app.get(`${apiPrefix}/admin/curriculum/pathways`, {
+    preHandler: [authenticate, adminOnly]
+  }, async () => {
+    const result = await pool.query(
+      `SELECT p.id, p.code, p.name, p.description
+       FROM curriculum_pathways p JOIN curriculum_frameworks f ON f.id = p.framework_id
+       WHERE f.code = 'KE-CBC-CBE' AND f.status = 'active' ORDER BY p.sequence`
+    );
+    return { pathways: result.rows };
+  });
+
+  app.get(`${apiPrefix}/admin/classes/:classId/subject-offerings`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { params: { type: 'object', required: ['classId'], properties: { classId: { type: 'string', format: 'uuid' } } } }
+  }, async (request, reply) => {
+    const result = await pool.query(
+      `SELECT c.id AS "classId", c.grade, COALESCE(c.curriculum_level_id, l.id) AS "levelId",
+              l.name AS "levelName", l.stage, c.curriculum_pathway_id AS "pathwayId",
+              p.code AS "pathwayCode", s.id AS "subjectId", s.code, s.name,
+              ls.offering_type AS "offeringType", ls.official_design_url AS "officialDesignUrl",
+              ls.source_locator AS "sourceLocator", ls.catalogue_version AS "catalogueVersion",
+              ls.notes, COALESCE(array_agg(DISTINCT sp.code) FILTER (WHERE sp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
+       FROM classes c
+       JOIN curriculum_levels l ON l.id = COALESCE(c.curriculum_level_id,
+         (SELECT candidate.id FROM curriculum_levels candidate
+          JOIN curriculum_frameworks framework ON framework.id = candidate.framework_id
+          WHERE framework.code = 'KE-CBC-CBE' AND lower(trim(candidate.name)) = lower(trim(c.grade)) LIMIT 1))
+       JOIN curriculum_level_subjects ls ON ls.level_id = l.id AND ls.catalogue_status = 'verified'
+       JOIN curriculum_subjects s ON s.id = ls.subject_id
+       LEFT JOIN curriculum_pathways p ON p.id = c.curriculum_pathway_id
+       LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = s.id
+       LEFT JOIN curriculum_pathways sp ON sp.id = csp.pathway_id
+       WHERE c.id = $1 AND c.school_id = $2
+       GROUP BY c.id, c.grade, c.curriculum_level_id, l.id, l.name, l.stage,
+                c.curriculum_pathway_id, p.code, s.id, s.code, s.name,
+                ls.offering_type, ls.official_design_url, ls.source_locator, ls.catalogue_version, ls.notes
+       ORDER BY ls.offering_type, s.name`,
+      [request.params.classId, request.user.schoolId]
+    );
+    if (!result.rowCount) {
+      const exists = await pool.query('SELECT 1 FROM classes WHERE id = $1 AND school_id = $2', [request.params.classId, request.user.schoolId]);
+      if (!exists.rowCount) return safeError(reply, 404, 'Class was not found in this school.', 'CLASS_NOT_FOUND');
+      return { classId: request.params.classId, levelId: null, subjects: [] };
+    }
+    return { classId: result.rows[0].classId, levelId: result.rows[0].levelId,
+      levelName: result.rows[0].levelName, stage: result.rows[0].stage,
+      pathwayId: result.rows[0].pathwayId, pathwayCode: result.rows[0].pathwayCode,
+      subjects: result.rows.map(({ classId, grade, levelId, levelName, stage, pathwayId, pathwayCode, ...subject }) => subject) };
+  });
+
   app.get(`${apiPrefix}/admin/teacher-subject-assignments`, {
     preHandler: [authenticate, adminOnly]
   }, async (request) => {
@@ -427,31 +477,90 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
   app.post(`${apiPrefix}/admin/teacher-subject-assignments`, {
     preHandler: [authenticate, adminOnly],
-    schema: { body: { type: 'object', required: ['classId', 'teacherId', 'subjectCode', 'subjectName'], additionalProperties: false,
+    schema: { body: { type: 'object', required: ['classId', 'teacherId', 'subjectId'], additionalProperties: false,
       properties: { classId: { type: 'string', format: 'uuid' }, teacherId: { type: 'string', format: 'uuid' },
-        subjectCode: { type: 'string', minLength: 1, maxLength: 80 }, subjectName: { type: 'string', minLength: 1, maxLength: 160 } } } }
+        subjectId: { type: 'string', format: 'uuid' } } } }
   }, async (request, reply) => {
-    const { classId, teacherId, subjectName } = request.body;
-    const subjectCode = request.body.subjectCode.trim().toUpperCase();
-    const teacher = await pool.query(`SELECT id FROM users WHERE id = $1 AND school_id = $2 AND role = 'teacher' AND is_active = true`, [teacherId, request.user.schoolId]);
-    if (!teacher.rowCount) return safeError(reply, 400, 'Select an active teacher from this school.', 'INVALID_TEACHER');
-    const schoolClass = await pool.query('SELECT id FROM classes WHERE id = $1 AND school_id = $2', [classId, request.user.schoolId]);
-    if (!schoolClass.rowCount) return safeError(reply, 400, 'Select a class belonging to this school.', 'INVALID_CLASS');
-    const id = randomUUID();
+    const { classId, teacherId, subjectId } = request.body;
+    const client = await pool.connect();
     try {
-      const result = await pool.query(`INSERT INTO teacher_subject_assignments (id, school_id, class_id, teacher_id, subject_code, subject_name, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, class_id AS "classId", teacher_id AS "teacherId", subject_code AS "subjectCode", subject_name AS "subjectName"`,
-        [id, request.user.schoolId, classId, teacherId, subjectCode, subjectName.trim(), request.user.sub]);
-      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub, type: 'teacher_subject_assignment.created',
-        entityType: 'teacher_subject_assignment', entityId: id, details: { classId, teacherId, subjectCode } });
+      await client.query('BEGIN');
+      const teacher = await client.query(
+        `SELECT id FROM users WHERE id = $1 AND school_id = $2 AND role = 'teacher' AND is_active = true FOR SHARE`,
+        [teacherId, request.user.schoolId]);
+      if (!teacher.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Select an active teacher from this school.', 'INVALID_TEACHER');
+      }
+      const schoolClass = await client.query(
+        `SELECT c.id, c.grade, c.curriculum_level_id AS "levelId", c.curriculum_pathway_id AS "pathwayId",
+                l.stage, l.framework_id AS "frameworkId"
+         FROM classes c LEFT JOIN curriculum_levels l ON l.id = c.curriculum_level_id
+         WHERE c.id = $1 AND c.school_id = $2 FOR UPDATE OF c`,
+        [classId, request.user.schoolId]);
+      if (!schoolClass.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Select a class belonging to this school.', 'INVALID_CLASS');
+      }
+      let classLevel = schoolClass.rows[0];
+      if (!classLevel.levelId) {
+        const resolved = await client.query(
+          `SELECT l.id, l.stage, l.framework_id AS "frameworkId"
+           FROM curriculum_levels l JOIN curriculum_frameworks f ON f.id = l.framework_id
+           WHERE f.code = 'KE-CBC-CBE' AND lower(trim(l.name)) = lower(trim($1))`,
+          [classLevel.grade]);
+        if (!resolved.rowCount) {
+          await client.query('ROLLBACK');
+          return safeError(reply, 400, 'This class grade is not mapped to a KICD curriculum level.', 'CLASS_GRADE_UNMAPPED');
+        }
+        classLevel = { ...classLevel, levelId: resolved.rows[0].id, stage: resolved.rows[0].stage, frameworkId: resolved.rows[0].frameworkId };
+        await client.query('UPDATE classes SET curriculum_level_id = $1 WHERE id = $2 AND school_id = $3',
+          [classLevel.levelId, classId, request.user.schoolId]);
+      }
+      const offering = await client.query(
+        `SELECT s.id AS "subjectId", s.code AS "subjectCode", s.name AS "subjectName",
+                ls.offering_type AS "offeringType", ls.official_design_url AS "officialDesignUrl",
+                ls.source_locator AS "sourceLocator", ls.catalogue_version AS "catalogueVersion",
+                COALESCE(array_agg(DISTINCT sp.id) FILTER (WHERE sp.id IS NOT NULL), ARRAY[]::uuid[]) AS "pathwayIds"
+         FROM curriculum_level_subjects ls
+         JOIN curriculum_subjects s ON s.id = ls.subject_id
+         LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = s.id
+         LEFT JOIN curriculum_pathways sp ON sp.id = csp.pathway_id
+         WHERE ls.level_id = $1 AND s.id = $2 AND ls.catalogue_status = 'verified'
+         GROUP BY s.id, s.code, s.name, ls.offering_type, ls.official_design_url, ls.source_locator, ls.catalogue_version`,
+        [classLevel.levelId, subjectId]);
+      if (!offering.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'That subject is not a verified KICD offering for this class grade.', 'SUBJECT_NOT_OFFERED_FOR_GRADE');
+      }
+      const selected = offering.rows[0];
+      if (classLevel.stage === 'senior-school' && ['core_choice', 'pathway_elective'].includes(selected.offeringType) &&
+          (!classLevel.pathwayId || !selected.pathwayIds.includes(classLevel.pathwayId))) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Select a class pathway that includes this Senior School subject before allocating it.', 'PATHWAY_SUBJECT_MISMATCH');
+      }
+      const id = randomUUID();
+      const result = await client.query(
+        `INSERT INTO teacher_subject_assignments
+           (id, school_id, class_id, teacher_id, level_id, subject_id, subject_code, subject_name, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, class_id AS "classId", teacher_id AS "teacherId", level_id AS "levelId",
+           subject_id AS "subjectId", subject_code AS "subjectCode", subject_name AS "subjectName"`,
+        [id, request.user.schoolId, classId, teacherId, classLevel.levelId, subjectId,
+          selected.subjectCode, selected.subjectName, request.user.sub]);
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub, type: 'teacher_subject_assignment.created',
+        entityType: 'teacher_subject_assignment', entityId: id, details: { classId, teacherId, subjectId, levelId: classLevel.levelId, subjectCode: selected.subjectCode } });
+      await client.query('COMMIT');
       return reply.code(201).send({ assignment: result.rows[0] });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') return safeError(reply, 409, 'That subject is already allocated to this class.', 'SUBJECT_ALREADY_ALLOCATED');
+      if (error.code === '23503' || error.code === '23514') return safeError(reply, 400, 'The class and subject must match a verified KICD grade-level offering.', 'INVALID_CURRICULUM_ALLOCATION');
       throw error;
-    }
+    } finally { client.release(); }
   });
 
-  app.get(`${apiPrefix}/admin/timetable`, {
+    app.get(`${apiPrefix}/admin/timetable`, {
     preHandler: [authenticate, adminOnly],
     schema: { querystring: { type: 'object', required: ['termId'], additionalProperties: false,
       properties: { termId: { type: 'string', format: 'uuid' }, classId: { type: 'string', format: 'uuid' } } } }
@@ -867,8 +976,13 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
   app.get(`${apiPrefix}/admin/classes`, { preHandler: [authenticate, adminOnly] }, async (request) => {
     const result = await pool.query(
-      `SELECT id, name, grade, created_at AS "createdAt"
-       FROM classes WHERE school_id = $1 ORDER BY grade, name`,
+      `SELECT c.id, c.name, c.grade, c.curriculum_level_id AS "curriculumLevelId",
+              l.name AS "curriculumLevelName", c.curriculum_pathway_id AS "pathwayId",
+              p.code AS "pathwayCode", c.created_at AS "createdAt"
+       FROM classes c
+       LEFT JOIN curriculum_levels l ON l.id = c.curriculum_level_id
+       LEFT JOIN curriculum_pathways p ON p.id = c.curriculum_pathway_id
+       WHERE c.school_id = $1 ORDER BY c.grade, c.name`,
       [request.user.schoolId]
     );
     return { classes: result.rows };
@@ -877,15 +991,31 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   app.post(`${apiPrefix}/admin/classes`, {
     preHandler: [authenticate, adminOnly],
     schema: { body: { type: 'object', required: ['name', 'grade'], additionalProperties: false,
-      properties: { name: { type: 'string', minLength: 1, maxLength: 100 }, grade: { type: 'string', minLength: 1, maxLength: 50 } } } }
+      properties: { name: { type: 'string', minLength: 1, maxLength: 100 }, grade: { type: 'string', minLength: 1, maxLength: 50 },
+        pathwayId: { type: 'string', format: 'uuid' } } } }
   }, async (request, reply) => {
+    const { name, grade, pathwayId } = request.body;
+    const level = await pool.query(
+      `SELECT l.id, l.stage, l.framework_id AS "frameworkId"
+       FROM curriculum_levels l JOIN curriculum_frameworks f ON f.id = l.framework_id
+       WHERE f.code = 'KE-CBC-CBE' AND f.status = 'active' AND lower(trim(l.name)) = lower(trim($1))`,
+      [grade]
+    );
+    if (!level.rowCount) return safeError(reply, 400, 'Choose a grade that exists in the active KICD curriculum catalogue.', 'INVALID_CURRICULUM_GRADE');
+    if (pathwayId && level.rows[0].stage !== 'senior-school')
+      return safeError(reply, 400, 'A Senior School pathway can only be assigned to a Senior School class.', 'PATHWAY_NOT_ALLOWED');
+    if (pathwayId) {
+      const pathway = await pool.query('SELECT id FROM curriculum_pathways WHERE id = $1 AND framework_id = $2', [pathwayId, level.rows[0].frameworkId]);
+      if (!pathway.rowCount) return safeError(reply, 400, 'Choose a valid KICD Senior School pathway.', 'INVALID_PATHWAY');
+    }
     const id = randomUUID();
     try {
       const result = await pool.query(
-        `INSERT INTO classes (id, school_id, name, grade)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, name, grade, created_at AS "createdAt"`,
-        [id, request.user.schoolId, request.body.name.trim(), request.body.grade.trim()]
+        `INSERT INTO classes (id, school_id, name, grade, curriculum_level_id, curriculum_pathway_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, name, grade, curriculum_level_id AS "curriculumLevelId",
+           curriculum_pathway_id AS "pathwayId", created_at AS "createdAt"`,
+        [id, request.user.schoolId, name.trim(), grade.trim(), level.rows[0].id, pathwayId ?? null]
       );
       return reply.code(201).send({ class: result.rows[0] });
     } catch (error) {
