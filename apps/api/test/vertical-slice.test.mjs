@@ -439,6 +439,35 @@ if (!enabled) {
     assert.equal(overview.statusCode, 200);
     assert.equal(overview.json().overview.classes, 1);
     assert.ok(overview.json().overview.users >= 3);
+    assert.equal(overview.json().overview.academicYears, 0);
+    const academicYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Academic Year 2027', startDate: '2027-01-01', endDate: '2027-12-31', status: 'active'
+      } });
+    assert.equal(academicYear.statusCode, 201);
+    const yearId = academicYear.json().academicYear.id;
+    const firstTerm = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${yearId}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Term 1', sequence: 1, startDate: '2027-01-04', endDate: '2027-04-02', status: 'active'
+      } });
+    assert.equal(firstTerm.statusCode, 201);
+    const overlappingTerm = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${yearId}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Overlapping Term', sequence: 2, startDate: '2027-03-01', endDate: '2027-06-01'
+      } });
+    assert.equal(overlappingTerm.statusCode, 409);
+    const outsideTerm = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${yearId}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Outside Term', sequence: 2, startDate: '2028-01-01', endDate: '2028-03-31'
+      } });
+    assert.equal(outsideTerm.statusCode, 400);
+    const terms = await app.inject({ method: 'GET', url: `/api/v1/admin/academic-years/${yearId}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` } });
+    assert.equal(terms.statusCode, 200);
+    assert.equal(terms.json().terms.length, 1);
+    const studentCalendarDenied = await app.inject({ method: 'GET', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(studentCalendarDenied.statusCode, 403);
 
     const className = `Grade 11C ${randomUUID().slice(0, 8)}`;
     const createdClass = await app.inject({ method: 'POST', url: '/api/v1/admin/classes',
