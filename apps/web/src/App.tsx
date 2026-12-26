@@ -60,6 +60,95 @@ function Login({ onLogin, error, busy }: { onLogin: (email: string, password: st
     </section></main>;
 }
 
+
+type CurriculumFramework = { id: string; code: string; name: string; version: string; status: string };
+type CurriculumLevel = { id: string; code: string; name: string; sequence: number };
+type CurriculumSubject = { id: string; code: string; name: string; sequence: number };
+type CurriculumTopic = { id: string; code: string; title: string; description: string; sequence: number; status: string };
+type CurriculumOutcome = { id: string; code: string; description: string; sequence: number };
+
+function CurriculumBrowser({ token }: { token: string }) {
+  const [frameworks, setFrameworks] = useState<CurriculumFramework[]>([]);
+  const [frameworkId, setFrameworkId] = useState('');
+  const [levels, setLevels] = useState<CurriculumLevel[]>([]);
+  const [levelId, setLevelId] = useState('');
+  const [subjects, setSubjects] = useState<CurriculumSubject[]>([]);
+  const [subjectId, setSubjectId] = useState('');
+  const [topics, setTopics] = useState<CurriculumTopic[]>([]);
+  const [selectedTopic, setSelectedTopic] = useState<CurriculumTopic | null>(null);
+  const [outcomes, setOutcomes] = useState<CurriculumOutcome[]>([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void api<{ frameworks: CurriculumFramework[] }>('/curriculum/frameworks', token).then((result) => {
+      if (!active) return;
+      setFrameworks(result.frameworks);
+      setFrameworkId(result.frameworks[0]?.id ?? '');
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Curriculum catalogue unavailable.'); });
+    return () => { active = false; };
+  }, [token]);
+
+  useEffect(() => {
+    if (!frameworkId) { setLevels([]); setLevelId(''); return; }
+    let active = true;
+    void api<{ levels: CurriculumLevel[] }>(`/curriculum/levels?frameworkId=${frameworkId}`, token).then((result) => {
+      if (!active) return;
+      setLevels(result.levels);
+      setLevelId(result.levels[0]?.id ?? '');
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Curriculum levels unavailable.'); });
+    return () => { active = false; };
+  }, [frameworkId, token]);
+
+  useEffect(() => {
+    if (!frameworkId) { setSubjects([]); setSubjectId(''); return; }
+    let active = true;
+    void api<{ subjects: CurriculumSubject[] }>(`/curriculum/subjects?frameworkId=${frameworkId}`, token).then((result) => {
+      if (!active) return;
+      setSubjects(result.subjects);
+      setSubjectId(result.subjects[0]?.id ?? '');
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Curriculum subjects unavailable.'); });
+    return () => { active = false; };
+  }, [frameworkId, token]);
+
+  useEffect(() => {
+    if (!levelId || !subjectId) { setTopics([]); setSelectedTopic(null); return; }
+    let active = true;
+    void api<{ topics: CurriculumTopic[] }>(`/curriculum/topics?levelId=${levelId}&subjectId=${subjectId}`, token).then((result) => {
+      if (!active) return;
+      setTopics(result.topics);
+      setSelectedTopic(result.topics[0] ?? null);
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Curriculum topics unavailable.'); });
+    return () => { active = false; };
+  }, [levelId, subjectId, token]);
+
+  useEffect(() => {
+    if (!selectedTopic) { setOutcomes([]); return; }
+    let active = true;
+    void api<{ outcomes: CurriculumOutcome[] }>(`/curriculum/topics/${selectedTopic.id}/outcomes`, token).then((result) => {
+      if (active) setOutcomes(result.outcomes);
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Learning outcomes unavailable.'); });
+    return () => { active = false; };
+  }, [selectedTopic, token]);
+
+  return <section className="curriculum-browser panel">
+    <div className="section-heading"><div><div className="eyebrow">CURRICULUM ATLAS</div><h2>Browse learning topics</h2></div><span className="count-tag">Starter map</span></div>
+    <div className="curriculum-selectors">
+      <label>Framework<select value={frameworkId} onChange={(e) => setFrameworkId(e.target.value)}>{frameworks.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Form<select value={levelId} onChange={(e) => setLevelId(e.target.value)}>{levels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Subject<select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    </div>
+    <div className="curriculum-topic-layout">
+      <div className="curriculum-topic-list">{topics.map((topic) => <button key={topic.id} className={selectedTopic?.id === topic.id ? 'curriculum-topic selected' : 'curriculum-topic'} onClick={() => setSelectedTopic(topic)}><span>{String(topic.sequence).padStart(2, '0')}</span><b>{topic.title}</b></button>)}</div>
+      <div className="curriculum-topic-detail">
+        {selectedTopic ? <><div className="eyebrow">{selectedTopic.code} · {selectedTopic.status.toUpperCase()}</div><h3>{selectedTopic.title}</h3><p>{selectedTopic.description}</p><b className="curriculum-outcomes-heading">Starter learning outcome</b>{outcomes.map((outcome) => <p key={outcome.id} className="curriculum-outcome">{outcome.description}</p>)}</> : <p className="muted tiny">Choose a form and subject to view the available topics.</p>}
+      </div>
+    </div>
+    <p className="curriculum-disclaimer">This is a draft curriculum structure for development and review, not an approved official syllabus or a substitute for school-approved materials. Learning content is to be written originally or used under licence.</p>
+    {error && <div className="error-banner">{error}</div>}
+  </section>;
+}
+
 function StudentWorkspace({ token, online, accountKey }: { token: string; online: boolean; accountKey: string }) {
   const [resources, setResources] = useState<Resource[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -153,6 +242,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
   };
 
   return <main className="workspace-grid">
+    <div className="curriculum-span"><CurriculumBrowser token={token} /></div>
     <section className="main-column">
       <div className="section-heading"><div><div className="eyebrow">YOUR MATERIALS</div><h2>Learning resources</h2></div><span className="count-tag">{resources.length} cached</span></div>
       {resources.length ? resources.map((r) => <article className="resource-card" key={r.id}><div className="resource-icon">↗</div><div><div className="eyebrow">{r.subject} · VERSION {r.version}</div><h3>{r.title}</h3><p>{r.content}</p></div><span className="cache-label">Available offline</span></article>) : <div className="empty-card">No resources cached yet. Sign in while connected to download your class resources.</div>}
