@@ -35,7 +35,7 @@ async function audit(pool, event) {
   );
 }
 
-export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigin = 'http://localhost:5173' }) {
+export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigin = 'http://localhost:5173', logger = true }) {
   if (!pool) throw new Error('A PostgreSQL pool is required.');
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
   if (!receiptSigningSecret || receiptSigningSecret.length < 32) throw new Error('RECEIPT_SIGNING_SECRET must be at least 32 characters.');
