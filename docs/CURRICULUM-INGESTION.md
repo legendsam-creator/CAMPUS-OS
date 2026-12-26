@@ -1,14 +1,28 @@
 # CBC/CBE curriculum ingestion
 
-CampusOS separates source retrieval, parsing, staging, review and publication. The current importer implements **structured draft staging**, not automatic PDF extraction or publication.
+CampusOS separates official source discovery, local acquisition, extraction, structured staging, human review and publication. The pipeline commands acquire and extract KICD-linked PDF/DOCX documents; the structured importer still requires a human-prepared JSON manifest.
 
 ## Source and rights requirements
 
-- Use the official KICD design for the correct education stage and learning area.
-- Keep the original source file unchanged and retain its title, URL, publication/version information and attribution.
-- Check the source's copyright/licence terms before reproducing its text. The source registry's `public_metadata_only` value is not a licence to copy a design.
+- Use the official KICD design for the correct education stage, grade and learning area.
+- Keep the original source file unchanged and retain title, canonical URL, publication/version information, checksum and attribution.
+- Check the source's copyright/licence terms before reproducing text. A public KICD URL or catalogue entry is not a licence to copy or publish a curriculum design.
 - Do not submit textbook passages or other material without permission.
-- Do not publish parser output automatically. All imported topics and outcomes are inserted with draft status and must be reviewed separately.
+- Do not publish parser output automatically. Imported topics, outcomes, experiences and rubrics are drafts until a designated curriculum reviewer approves the batch and confirms open reuse rights.
+
+## Acquire and extract official documents
+
+The detailed pipeline, allowlist, storage rules, reviewer provisioning and commands are in [CBC-CBE-EXTRACTION-PIPELINE.md](CBC-CBE-EXTRACTION-PIPELINE.md).
+
+```bash
+npm run curriculum:discover -- <curriculum-source-id>
+npm run curriculum:acquire -- <document-id>
+npm run curriculum:extract -- <document-id>
+# Optional scanned-PDF fallback (Poppler + Tesseract required)
+npm run curriculum:extract -- <document-id> --ocr
+```
+
+Original files and extracted text are stored in a private local directory configured by `CURRICULUM_STORAGE_DIR`, not in Git or public web storage. The extractor preserves page separators and records parser warnings; complex tables, images and diagrams require direct human inspection.
 
 ## Structured parser output
 
@@ -22,15 +36,15 @@ Create a UTF-8 JSON manifest containing `records` and optional `warnings`. The f
       "levelId": "<existing curriculum level UUID>",
       "subjectId": "<existing curriculum subject UUID>",
       "code": "SOURCE-TOPIC-001",
-      "title": "<reviewed topic title>",
-      "description": "<short topic description>",
+      "title": "<verified topic title>",
+      "description": "<short verified topic description>",
       "sequence": 1,
       "sourceLocator": "Page 12, section 2.1",
       "sourceVersion": "<document edition or publication date>",
       "outcomes": [
         {
           "code": "OUTCOME-001",
-          "description": "<specific learning outcome>",
+          "description": "<verified specific learning outcome>",
           "sequence": 1,
           "sourceLocator": "Page 12, section 2.1.1"
         }
@@ -40,25 +54,26 @@ Create a UTF-8 JSON manifest containing `records` and optional `warnings`. The f
 }
 ```
 
-Every topic must refer to an existing level/subject offering in the source's framework. Each outcome is linked to its topic and retains its source locator and version.
+Every topic must refer to an existing level/subject offering in the source's framework. Each child record retains its source locator and version. Never invent a missing outcome, learning experience or assessment criterion.
 
 ## Stage a batch
 
-1. Sign in to CampusOS and obtain the source UUID from `GET /api/v1/curriculum/sources?frameworkId=<framework-uuid>`.
-2. Keep the original KICD file and the parser-output JSON on the machine running the API.
-3. Run:
+Run with the original acquired source file, not the extracted text file, so the importer computes the original file's SHA-256:
 
 ```bash
-npm run curriculum:import-json -- <source-id> <original-source-file> <parsed-records.json> <source-version> <parser-version>
+npm run curriculum:import-json -- <source-id> <original-source-file> <parsed-records.json> <source-version> <parser-version> <document-id>
 ```
 
-The command applies pending migrations, computes SHA-256 from the original source bytes, validates the manifest and stages records in one database transaction. File paths are resolved from the API workspace working directory; absolute paths avoid ambiguity.
+The optional document ID binds the import batch to a record whose source matches and whose acquisition and extraction are complete. The command applies migrations, validates the manifest and stages all records in one transaction.
 
 ## Safeguards
 
 - Import batches are deduplicated by source UUID, source SHA-256 and parser version.
-- Reprocessing with a new parser version does not overwrite existing topics. Missing outcomes can be added without replacing existing outcomes.
+- Reprocessing with a new parser version does not overwrite existing topics. Missing child records can be appended without replacing existing records.
 - Invalid level/subject relationships or malformed records roll back the entire batch.
-- The batch is marked `needs_review`; imported topics remain `draft`.
-- Source and batch status, checksums, warnings and record counts are available through the authenticated curriculum source API.
-- This command does not download KICD documents, extract PDF text, resolve copyright permissions, approve records or publish learning content. Those are separate controlled workflow stages.
+- The batch is marked `needs_review`; topics and child records remain unpublished.
+- Reviewer access is restricted to the explicit `curriculum_reviewers` allowlist and school administrators.
+- Publishing requires an explicit source-rights decision of `open_license`, a reviewed document and a batch approval. The reviewer ledger stores decisions and notes.
+- Learner-facing topic, outcome, learning-experience and rubric endpoints expose only published records.
+
+The importer does not automatically decide rights, normalize source text into curriculum JSON, approve records or publish content. Those remain controlled human decisions.
