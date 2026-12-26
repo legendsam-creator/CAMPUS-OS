@@ -56,7 +56,7 @@ The commands run in the API workspace and require `DATABASE_URL`. The repository
    npm run curriculum:extract -- <document-id>
    ```
 
-   PDF text is extracted page by page with PDF.js. DOCX text is extracted with Mammoth. Text is stored in a separate `.txt` file, and extraction runs record parser/version, page count and warnings. For image-only PDF pages, optionally use:
+   PDF text is extracted page by page with PDF.js. The layout-aware pass sorts positioned text fragments into reading-order lines and preserves large horizontal gaps as tab-separated columns; DOCX text is extracted with Mammoth. Text is stored in a separate `.txt` file, and extraction runs record parser/version, page count and warnings. This improves review of many tabular layouts but is not a reliable table parser: reviewers must compare every table, diagram and multi-column page with the original. For image-only PDF pages, optionally use:
 
    ```bash
    npm run curriculum:extract -- <document-id> --ocr
