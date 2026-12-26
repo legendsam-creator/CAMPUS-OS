@@ -12,6 +12,7 @@ let pool;
 let app;
 let studentToken;
 let teacherToken;
+let adminToken;
 let secondStudentToken;
 let secondTeacherToken;
 let createdSubmissionId;
@@ -71,7 +72,7 @@ if (!enabled) {
 
     app = await buildApp({ pool, jwtSecret: process.env.JWT_SECRET ?? 'test-jwt-secret-that-is-at-least-thirty-two-characters',
       receiptSigningSecret: process.env.RECEIPT_SIGNING_SECRET ?? 'test-receipt-secret-that-is-at-least-thirty-two-characters' });
-    const [studentLogin, teacherLogin, secondStudentLogin, secondTeacherLogin] = await Promise.all([
+    const [studentLogin, teacherLogin, adminLogin, secondStudentLogin, secondTeacherLogin] = await Promise.all([
       app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
         email: process.env.DEMO_STUDENT_EMAIL ?? 'student@campusos.demo',
         password: process.env.DEMO_STUDENT_PASSWORD ?? 'CampusStudent-Demo-Only-2026!'
@@ -79,6 +80,10 @@ if (!enabled) {
       app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
         email: process.env.DEMO_TEACHER_EMAIL ?? 'teacher@campusos.demo',
         password: process.env.DEMO_TEACHER_PASSWORD ?? 'CampusTeacher-Demo-Only-2026!'
+      }}),
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: process.env.DEMO_ADMIN_EMAIL ?? 'admin@campusos.demo',
+        password: process.env.DEMO_ADMIN_PASSWORD ?? 'CampusAdmin-Demo-Only-2026!'
       }}),
       app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
         email: secondTenant.studentEmail, password: secondTenant.password
@@ -89,10 +94,12 @@ if (!enabled) {
     ]);
     assert.equal(studentLogin.statusCode, 200);
     assert.equal(teacherLogin.statusCode, 200);
+    assert.equal(adminLogin.statusCode, 200);
     assert.equal(secondStudentLogin.statusCode, 200);
     assert.equal(secondTeacherLogin.statusCode, 200);
     studentToken = studentLogin.json().token;
     teacherToken = teacherLogin.json().token;
+    adminToken = adminLogin.json().token;
     secondStudentToken = secondStudentLogin.json().token;
     secondTeacherToken = secondTeacherLogin.json().token;
   });
@@ -154,6 +161,63 @@ if (!enabled) {
     assert.equal(mark.statusCode, 403);
   });
 
+
+
+  test('school administrator can manage school classes and accounts', async () => {
+    const overview = await app.inject({ method: 'GET', url: '/api/v1/admin/overview', headers: { authorization: `Bearer ${adminToken}` } });
+    assert.equal(overview.statusCode, 200);
+    assert.equal(overview.json().overview.classes, 1);
+    assert.ok(overview.json().overview.users >= 3);
+
+    const className = `Grade 11C ${randomUUID().slice(0, 8)}`;
+    const createdClass = await app.inject({ method: 'POST', url: '/api/v1/admin/classes',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { name: className, grade: 'Grade 11' } });
+    assert.equal(createdClass.statusCode, 201);
+    const classId = createdClass.json().class.id;
+
+    const createdUser = await app.inject({ method: 'POST', url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        displayName: 'New CampusOS Learner', email: `learner-${randomUUID()}@campusos.test`,
+        password: 'CampusOS-New-Learner-Test-2026!', role: 'student', classId
+      } });
+    assert.equal(createdUser.statusCode, 201);
+    assert.equal(createdUser.json().user.classId, classId);
+
+    const crossSchoolUser = await app.inject({ method: 'POST', url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        displayName: 'Invalid Learner', email: `invalid-${randomUUID()}@campusos.test`,
+        password: 'CampusOS-Invalid-Learner-2026!', role: 'student', classId: secondTenant.classId
+      } });
+    assert.equal(crossSchoolUser.statusCode, 400);
+
+    const studentDenied = await app.inject({ method: 'GET', url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(studentDenied.statusCode, 403);
+  });
+
+  test('teacher can author and publish class resources and assignments', async () => {
+    const resource = await app.inject({ method: 'POST', url: '/api/v1/teacher/resources',
+      headers: { authorization: `Bearer ${teacherToken}` }, payload: {
+        title: 'Teacher-authored Science Resource', subject: 'Science',
+        content: 'Original class resource for authoring integration tests.', isPublished: true
+      } });
+    assert.equal(resource.statusCode, 201);
+    const assignment = await app.inject({ method: 'POST', url: '/api/v1/teacher/assignments',
+      headers: { authorization: `Bearer ${teacherToken}` }, payload: {
+        title: 'Teacher-authored Assignment', instructions: 'Explain the concept in your own words.', status: 'published'
+      } });
+    assert.equal(assignment.statusCode, 201);
+    const [studentResources, studentAssignments, teacherResources, teacherAssignments] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/student/resources', headers: { authorization: `Bearer ${studentToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/student/assignments', headers: { authorization: `Bearer ${studentToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/teacher/resources', headers: { authorization: `Bearer ${teacherToken}` } }),
+      app.inject({ method: 'GET', url: '/api/v1/teacher/assignments', headers: { authorization: `Bearer ${teacherToken}` } })
+    ]);
+    assert.equal(studentResources.json().resources.some((item) => item.id === resource.json().resource.id), true);
+    assert.equal(studentAssignments.json().assignments.some((item) => item.id === assignment.json().assignment.id), true);
+    assert.equal(teacherResources.json().resources.some((item) => item.id === resource.json().resource.id), true);
+    assert.equal(teacherAssignments.json().assignments.some((item) => item.id === assignment.json().assignment.id), true);
+  });
 
   test('database constraints reject cross-school relationships', async () => {
     await assert.rejects(
