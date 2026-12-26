@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, login } from './api';
 import { getAll, putOne, removeOne } from './db';
 import { syncPending } from './sync';
-import type { Assignment, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
+import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
 
 const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
 const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
