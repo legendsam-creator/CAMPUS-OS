@@ -776,7 +776,9 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         FROM curriculum_documents d JOIN curriculum_sources src ON src.id = d.source_id
         LEFT JOIN curriculum_levels l ON l.id = d.level_id LEFT JOIN curriculum_subjects s ON s.id = d.subject_id
         WHERE d.acquisition_status = 'acquired' AND d.extraction_status IN ('extracted', 'review_required')
-          AND d.review_status IN ('pending', 'changes_requested') ORDER BY d.created_at DESC LIMIT 100`),
+          AND (d.review_status IN ('pending', 'changes_requested') OR EXISTS (
+            SELECT 1 FROM curriculum_import_batches waiting WHERE waiting.document_id = d.id AND waiting.status = 'needs_review'))
+        ORDER BY d.created_at DESC LIMIT 100`),
       pool.query(`SELECT b.id, b.source_id AS "sourceId", b.document_id AS "documentId", b.source_sha256 AS "sourceSha256",
         b.source_version AS "sourceVersion", b.parser_version AS "parserVersion", b.status, b.record_counts AS "recordCounts",
         b.warnings, src.title AS "sourceTitle", d.title AS "documentTitle", d.rights_status AS "rightsStatus",
