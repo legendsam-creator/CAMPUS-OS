@@ -7,7 +7,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import mammoth from 'mammoth';
 import { createPool } from '../src/db.mjs';
 import { applyMigrations } from '../src/migrations.mjs';
-import { isSafeCurriculumStorageKey } from '../src/curriculum-storage.mjs';
+import { isSafeCurriculumStorageKey, reconstructPdfPageText } from '../src/curriculum-storage.mjs';
 
 const execFile = promisify(execFileCallback);
 const [documentId, ...flags] = process.argv.slice(2);
@@ -23,7 +23,7 @@ async function extractPdf(bytes) {
   for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
-    const text = content.items.filter((item) => typeof item.str === 'string').map((item) => item.str).join(' ').replace(/[ \t]+/g, ' ').trim();
+    const text = reconstructPdfPageText(content.items);
     pages.push({ pageNumber, text });
   }
   return { pages, pageCount: pdf.numPages };
