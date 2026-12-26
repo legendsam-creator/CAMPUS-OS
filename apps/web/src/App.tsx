@@ -221,7 +221,7 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
         <p>{source.publisher} · {source.licenseStatus.replaceAll('_', ' ')}</p>
         <a href={source.canonicalUrl} target="_blank" rel="noreferrer">Open official KICD source ↗</a>
         <p className="tiny muted">{source.attribution}</p>
-        {source.recentImportBatches.length > 0 && <p className="tiny muted">Latest import: {source.recentImportBatches[0].status} · {source.recentImportBatches[0].parserVersion}</p>}
+        {source.recentImportBatches.length > 0 && <p className="tiny muted">Latest import: {source.recentImportBatches[0].status} · {source.recentImportBatches[0].parserVersion} · SHA-256 {source.recentImportBatches[0].sourceSha256.slice(0, 12)}…</p>}
       </article>)}
       {!sources.some((source) => source.stage === selectedLevel?.stage) && <p className="muted">Source metadata is not cached for this stage yet. Connect to refresh the official source registry.</p>}
     </div>
