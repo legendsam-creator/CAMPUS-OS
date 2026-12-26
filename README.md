@@ -12,12 +12,13 @@ See docs/ADR-010-school-local-first.md and docs/FULL-SOFTWARE-ROADMAP.md for the
 
 ## Implemented
 
-- Student and teacher PWA.
+- Student, teacher and school administrator PWA workspaces.
 - Fastify API with JWT authentication and server-side role/class checks.
 - PostgreSQL schema for schools, classes, users, resources, assignments, notes, submissions and audit events.
 - IndexedDB caching for resources, notes, drafts, pending submissions and returned marks.
 - Offline submission queue, idempotency protection and signed server receipts.
-- Teacher inbox, marking and student feedback retrieval.
+- Teacher inbox, marking, class resource/assignment authoring and student feedback retrieval.
+- School administrator class and account management with school-scoped APIs.
 - Fictional Grade 10 demo seed and API integration-test source.
 
 ## Not yet implemented
