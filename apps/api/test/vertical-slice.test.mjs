@@ -17,6 +17,7 @@ let teacherToken;
 let adminToken;
 let secondStudentToken;
 let secondTeacherToken;
+let secondAdminToken;
 let createdSubmissionId;
 const testClientId = randomUUID();
 const secondTenant = {
@@ -39,7 +40,8 @@ if (!enabled) {
     await applyMigrations(pool);
     await seedDemoData(pool);
 
-    const [secondStudentHash, secondTeacherHash] = await Promise.all([
+    const [secondStudentHash, secondTeacherHash, secondAdminHash] = await Promise.all([
+      bcrypt.hash(secondTenant.password, 4),
       bcrypt.hash(secondTenant.password, 4),
       bcrypt.hash(secondTenant.password, 4)
     ]);
@@ -60,6 +62,11 @@ if (!enabled) {
       `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
        VALUES ($1, $2, $3, 'Tenant Two Teacher', $4, $5, 'teacher')`,
       [secondTenant.teacherId, secondTenant.schoolId, secondTenant.classId, secondTenant.teacherEmail, secondTeacherHash]
+    );
+    await pool.query(
+      `INSERT INTO users (id, school_id, display_name, email, password_hash, role)
+       VALUES ($1, $2, 'Tenant Two Administrator', $3, $4, 'admin')`,
+      [randomUUID(), secondTenant.schoolId, `admin-${randomUUID()}@tenant-two.test`, secondAdminHash]
     );
     await pool.query(
       `INSERT INTO resources (id, school_id, class_id, title, subject, content, version, is_published)
@@ -92,6 +99,10 @@ if (!enabled) {
       }}),
       app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
         email: secondTenant.teacherEmail, password: secondTenant.password
+      }}),
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: (await pool.query('SELECT email FROM users WHERE school_id = $1 AND role = $2', [secondTenant.schoolId, 'admin'])).rows[0].email,
+        password: secondTenant.password
       }})
     ]);
     assert.equal(studentLogin.statusCode, 200);
@@ -99,11 +110,13 @@ if (!enabled) {
     assert.equal(adminLogin.statusCode, 200);
     assert.equal(secondStudentLogin.statusCode, 200);
     assert.equal(secondTeacherLogin.statusCode, 200);
+    assert.equal(secondAdminLogin.statusCode, 200);
     studentToken = studentLogin.json().token;
     teacherToken = teacherLogin.json().token;
     adminToken = adminLogin.json().token;
     secondStudentToken = secondStudentLogin.json().token;
     secondTeacherToken = secondTeacherLogin.json().token;
+    secondAdminToken = secondAdminLogin.json().token;
   });
 
   after(async () => {
@@ -482,6 +495,10 @@ if (!enabled) {
       headers: { authorization: `Bearer ${adminToken}` } });
     assert.equal(terms.statusCode, 200);
     assert.equal(terms.json().terms.length, 1);
+    const otherSchoolCalendar = await app.inject({ method: 'GET', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${secondAdminToken}` } });
+    assert.equal(otherSchoolCalendar.statusCode, 200);
+    assert.equal(otherSchoolCalendar.json().academicYears.length, 0);
     const studentCalendarDenied = await app.inject({ method: 'GET', url: '/api/v1/admin/academic-years',
       headers: { authorization: `Bearer ${studentToken}` } });
     assert.equal(studentCalendarDenied.statusCode, 403);
