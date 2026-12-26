@@ -3,6 +3,8 @@ import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import bcrypt from 'bcryptjs';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 const apiPrefix = '/api/v1';
 
@@ -55,6 +57,11 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
   const adminOnly = async (request, reply) => {
     if (request.user?.role !== 'admin') return safeError(reply, 403, 'This action is only available to school administrators.', 'FORBIDDEN');
+  };
+
+  const curriculumReviewerOnly = async (request, reply) => {
+    const reviewer = await pool.query('SELECT 1 FROM curriculum_reviewers WHERE user_id = $1 AND is_active = true', [request.user.sub]);
+    if (!reviewer.rowCount) return safeError(reply, 403, 'This account is not authorised for curriculum content review.', 'CURRICULUM_REVIEWER_REQUIRED');
   };
 
   app.get('/health', async () => ({ ok: true, service: 'campusos-api', mode: 'development-demo' }));
@@ -676,6 +683,102 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { entries: result.rows };
   });
 
+  app.get(`${apiPrefix}/admin/curriculum/review-queue`, { preHandler: [authenticate, adminOnly, curriculumReviewerOnly] }, async () => {
+    const [documents, batches] = await Promise.all([
+      pool.query(`SELECT d.id, d.title, d.canonical_url AS "canonicalUrl", d.source_version AS "sourceVersion",
+        d.acquisition_status AS "acquisitionStatus", d.extraction_status AS "extractionStatus", d.review_status AS "reviewStatus",
+        d.rights_status AS "rightsStatus", d.byte_size AS "byteSize", d.checksum_sha256 AS "checksumSha256", d.warnings,
+        l.name AS "levelName", s.name AS "subjectName", src.title AS "sourceTitle"
+        FROM curriculum_documents d JOIN curriculum_sources src ON src.id = d.source_id
+        LEFT JOIN curriculum_levels l ON l.id = d.level_id LEFT JOIN curriculum_subjects s ON s.id = d.subject_id
+        WHERE d.acquisition_status = 'acquired' AND d.extraction_status IN ('extracted', 'review_required')
+          AND d.review_status IN ('pending', 'changes_requested') ORDER BY d.created_at DESC LIMIT 100`),
+      pool.query(`SELECT b.id, b.source_id AS "sourceId", b.document_id AS "documentId", b.source_sha256 AS "sourceSha256",
+        b.source_version AS "sourceVersion", b.parser_version AS "parserVersion", b.status, b.record_counts AS "recordCounts",
+        b.warnings, src.title AS "sourceTitle", d.title AS "documentTitle", d.rights_status AS "rightsStatus",
+        d.review_status AS "documentReviewStatus"
+        FROM curriculum_import_batches b JOIN curriculum_sources src ON src.id = b.source_id
+        LEFT JOIN curriculum_documents d ON d.id = b.document_id WHERE b.status = 'needs_review'
+        ORDER BY b.created_at DESC LIMIT 100`)
+    ]);
+    return { documents: documents.rows, batches: batches.rows };
+  });
+
+  app.get(`${apiPrefix}/admin/curriculum/documents/:documentId/preview`, {
+    preHandler: [authenticate, adminOnly, curriculumReviewerOnly],
+    schema: { params: { type: 'object', required: ['documentId'], properties: { documentId: { type: 'string', format: 'uuid' } } } }
+  }, async (request, reply) => {
+    const found = await pool.query('SELECT id, title, extracted_text_key AS "textKey" FROM curriculum_documents WHERE id = $1', [request.params.documentId]);
+    if (!found.rowCount) return safeError(reply, 404, 'Curriculum document was not found.', 'DOCUMENT_NOT_FOUND');
+    const expectedKey = `${request.params.documentId}.extracted.txt`;
+    if (found.rows[0].textKey !== expectedKey) return safeError(reply, 409, 'This document has no valid extracted text preview.', 'EXTRACTION_NOT_READY');
+    const storageDir = resolve(process.env.CURRICULUM_STORAGE_DIR || '.data/curriculum');
+    const path = join(storageDir, expectedKey);
+    const info = await stat(path).catch(() => null);
+    if (!info || info.size > 5 * 1024 * 1024) return safeError(reply, 404, 'The extracted text file is unavailable or exceeds the preview limit.', 'PREVIEW_UNAVAILABLE');
+    const content = await readFile(path, 'utf8');
+    return { documentId: found.rows[0].id, title: found.rows[0].title, text: content.slice(0, 150000), truncated: content.length > 150000 };
+  });
+
+  app.post(`${apiPrefix}/admin/curriculum/documents/:documentId/review`, {
+    preHandler: [authenticate, adminOnly, curriculumReviewerOnly],
+    schema: { params: { type: 'object', required: ['documentId'], properties: { documentId: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', required: ['decision'], additionalProperties: false, properties: { decision: { type: 'string', enum: ['approved', 'rejected', 'changes_requested'] }, notes: { type: 'string', maxLength: 3000 } } } }
+  }, async (request, reply) => {
+    const doc = await pool.query('SELECT id, acquisition_status, extraction_status FROM curriculum_documents WHERE id = $1', [request.params.documentId]);
+    if (!doc.rowCount) return safeError(reply, 404, 'Curriculum document was not found.', 'DOCUMENT_NOT_FOUND');
+    if (request.body.decision === 'approved' && (doc.rows[0].acquisition_status !== 'acquired' || doc.rows[0].extraction_status !== 'extracted'))
+      return safeError(reply, 409, 'Only acquired documents with a complete extraction can be approved for structured review.', 'DOCUMENT_NOT_READY');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE curriculum_documents SET review_status = $1, reviewed_by = $2, reviewed_at = now(), updated_at = now() WHERE id = $3', [request.body.decision, request.user.sub, request.params.documentId]);
+      await client.query('INSERT INTO curriculum_reviews (id, document_id, reviewer_id, decision, notes) VALUES ($1, $2, $3, $4, $5)', [randomUUID(), request.params.documentId, request.user.sub, request.body.decision, request.body.notes ?? '']);
+      await client.query('COMMIT');
+      return { documentId: request.params.documentId, reviewStatus: request.body.decision };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
+  });
+
+  app.post(`${apiPrefix}/admin/curriculum/import-batches/:batchId/review`, {
+    preHandler: [authenticate, adminOnly, curriculumReviewerOnly],
+    schema: { params: { type: 'object', required: ['batchId'], properties: { batchId: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', required: ['decision'], additionalProperties: false, properties: { decision: { type: 'string', enum: ['approved', 'rejected', 'changes_requested'] }, notes: { type: 'string', maxLength: 3000 } } } }
+  }, async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query(`SELECT b.id, b.source_id, b.document_id, b.status, src.license_status,
+        d.review_status AS document_review_status, d.rights_status AS document_rights_status, d.extraction_status
+        FROM curriculum_import_batches b JOIN curriculum_sources src ON src.id = b.source_id
+        LEFT JOIN curriculum_documents d ON d.id = b.document_id WHERE b.id = $1 FOR UPDATE OF b`, [request.params.batchId]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 404, 'Import batch was not found.', 'BATCH_NOT_FOUND'); }
+      const batch = found.rows[0];
+      if (batch.status !== 'needs_review') { await client.query('ROLLBACK'); return safeError(reply, 409, 'Only batches awaiting review can receive a final decision.', 'BATCH_NOT_REVIEWABLE'); }
+      if (request.body.decision === 'approved') {
+        if (batch.license_status !== 'open_license' || (batch.document_id && (batch.document_rights_status !== 'open_license' || batch.document_review_status !== 'approved' || batch.extraction_status !== 'extracted'))) {
+          await client.query('ROLLBACK');
+          return safeError(reply, 409, 'Content cannot be published until the document is reviewed and reuse rights are explicitly recorded as open.', 'CONTENT_RIGHTS_NOT_CLEARED');
+        }
+        await client.query("UPDATE curriculum_topics SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_outcomes SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_learning_experiences SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_assessment_rubrics SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_sources SET status = 'approved', updated_at = now() WHERE id = $1", [batch.source_id]);
+        await client.query("UPDATE curriculum_import_batches SET status = 'approved', completed_at = now() WHERE id = $1", [batch.id]);
+      } else if (request.body.decision === 'rejected') {
+        await client.query("UPDATE curriculum_topics SET status = 'draft' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_outcomes SET status = 'rejected' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_learning_experiences SET status = 'rejected' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_assessment_rubrics SET status = 'rejected' WHERE import_batch_id = $1", [batch.id]);
+        await client.query("UPDATE curriculum_import_batches SET status = 'rejected', completed_at = now() WHERE id = $1", [batch.id]);
+      }
+      await client.query('INSERT INTO curriculum_reviews (id, import_batch_id, reviewer_id, decision, notes) VALUES ($1, $2, $3, $4, $5)', [randomUUID(), batch.id, request.user.sub, request.body.decision, request.body.notes ?? '']);
+      await client.query('COMMIT');
+      return { batchId: batch.id, status: request.body.decision === 'changes_requested' ? 'needs_review' : request.body.decision };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
+  });
   app.get(`${apiPrefix}/curriculum/sources`, {
     preHandler: [authenticate],
     schema: { querystring: { type: 'object', additionalProperties: false,
