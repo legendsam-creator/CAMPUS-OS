@@ -389,7 +389,9 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
 }
 
 
-type AdminClass = { id: string; name: string; grade: string };
+type AdminClass = { id: string; name: string; grade: string; curriculumLevelId?: string | null; curriculumLevelName?: string | null; pathwayId?: string | null; pathwayCode?: string | null };
+type AdminPathway = { id: string; code: string; name: string; description: string };
+type AdminSubjectOffering = { subjectId: string; code: string; name: string; offeringType: string; officialDesignUrl: string; sourceLocator: string; catalogueVersion: string; pathways: string[] };
 type AdminUser = { id: string; displayName: string; email: string; role: string; className: string | null; isActive: boolean };
 type AdminOverview = { classes: number; users: number; resources: number; assignments: number; submissions: number; academicYears: number; terms: number };
 type AdminAcademicYear = { id: string; name: string; startDate: string; endDate: string; status: 'planned' | 'active' | 'closed' };
@@ -410,12 +412,14 @@ function AdminWorkspace({ token }: { token: string }) {
   const [termEnd, setTermEnd] = useState('');
   const [termStatus, setTermStatus] = useState<'planned' | 'active' | 'closed'>('planned');
   const [classes, setClasses] = useState<AdminClass[]>([]);
+  const [pathways, setPathways] = useState<AdminPathway[]>([]);
+  const [subjectOfferings, setSubjectOfferings] = useState<AdminSubjectOffering[]>([]);
+  const [allocationSubjectId, setAllocationSubjectId] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [teacherSubjectAssignments, setTeacherSubjectAssignments] = useState<Array<{ id: string; classId: string; className: string; teacherId: string; teacherName: string; subjectCode: string; subjectName: string }>>([]);
   const [allocationClassId, setAllocationClassId] = useState('');
   const [allocationTeacherId, setAllocationTeacherId] = useState('');
-  const [allocationSubjectCode, setAllocationSubjectCode] = useState('');
-  const [allocationSubjectName, setAllocationSubjectName] = useState('');
+  const [newClassPathwayId, setNewClassPathwayId] = useState('');
   const [timetableAssignmentId, setTimetableAssignmentId] = useState('');
   const [timetableWeekday, setTimetableWeekday] = useState('1');
   const [timetablePeriod, setTimetablePeriod] = useState('1');
@@ -437,13 +441,15 @@ function AdminWorkspace({ token }: { token: string }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [summary, classResult, userResult, yearResult] = await Promise.all([
+      const [summary, classResult, userResult, yearResult, pathwayResult] = await Promise.all([
         api<{ overview: AdminOverview }>('/admin/overview', token),
         api<{ classes: AdminClass[] }>('/admin/classes', token),
         api<{ users: AdminUser[] }>('/admin/users', token),
-        api<{ academicYears: AdminAcademicYear[] }>('/admin/academic-years', token)
+        api<{ academicYears: AdminAcademicYear[] }>('/admin/academic-years', token),
+        api<{ pathways: AdminPathway[] }>('/admin/curriculum/pathways', token)
       ]);
       setOverview(summary.overview);
+      setPathways(pathwayResult.pathways);
       setClasses(classResult.classes);
       setUsers(userResult.users);
       const allocationResult = await api<{ assignments: typeof teacherSubjectAssignments }>('/admin/teacher-subject-assignments', token);
@@ -466,6 +472,18 @@ function AdminWorkspace({ token }: { token: string }) {
       .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Could not load academic terms.'); });
     return () => { active = false; };
   }, [selectedAcademicYearId, token]);
+  useEffect(() => {
+    if (!allocationClassId) { setSubjectOfferings([]); setAllocationSubjectId(''); return; }
+    let active = true;
+    void api<{ subjects: AdminSubjectOffering[] }>(`/admin/classes/${allocationClassId}/subject-offerings`, token)
+      .then((result) => {
+        if (!active) return;
+        setSubjectOfferings(result.subjects);
+        setAllocationSubjectId((current) => result.subjects.some((item) => item.subjectId === current) ? current : result.subjects[0]?.subjectId ?? '');
+      })
+      .catch((e) => { if (active) { setSubjectOfferings([]); setAllocationSubjectId(''); setError(e instanceof Error ? e.message : 'Could not load KICD grade offerings.'); } });
+    return () => { active = false; };
+  }, [allocationClassId, token]);
   useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
@@ -507,16 +525,14 @@ function AdminWorkspace({ token }: { token: string }) {
 
 
   const createTeacherSubjectAssignment = async () => {
-    if (!allocationClassId || !allocationTeacherId || !allocationSubjectCode.trim() || !allocationSubjectName.trim()) {
-      setError('Choose a class and teacher, then enter a subject code and name.'); return;
+    if (!allocationClassId || !allocationTeacherId || !allocationSubjectId) {
+      setError('Choose a class, teacher and subject from the verified KICD grade offerings.'); return;
     }
     setBusy(true); setError(''); setMessage('');
     try {
       await api('/admin/teacher-subject-assignments', token, { method: 'POST', body: JSON.stringify({
-        classId: allocationClassId, teacherId: allocationTeacherId,
-        subjectCode: allocationSubjectCode.trim().toUpperCase(), subjectName: allocationSubjectName.trim()
+        classId: allocationClassId, teacherId: allocationTeacherId, subjectId: allocationSubjectId
       }) });
-      setAllocationSubjectCode(''); setAllocationSubjectName('');
       setMessage('Teacher and subject allocated to the class.');
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Teacher/subject allocation failed.'); }
@@ -556,9 +572,9 @@ function AdminWorkspace({ token }: { token: string }) {
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await api<{ class: AdminClass }>('/admin/classes', token, {
-        method: 'POST', body: JSON.stringify({ name: className.trim(), grade: grade.trim() })
+        method: 'POST', body: JSON.stringify({ name: className.trim(), grade: grade.trim(), ...(newClassPathwayId ? { pathwayId: newClassPathwayId } : {}) })
       });
-      setClassName('');
+      setClassName(''); setNewClassPathwayId('');
       setClassId(result.class.id);
       setMessage(`Created ${result.class.name}.`);
       await refresh();
@@ -593,7 +609,8 @@ function AdminWorkspace({ token }: { token: string }) {
       <section className="admin-panel">
         <div className="eyebrow">SCHOOL STRUCTURE</div><h2>Create a class</h2>
         <label>Class or stream name<input value={className} onChange={(e) => setClassName(e.target.value)} placeholder="e.g. Form 2 East" /></label>
-        <label>Grade or form<input value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. Form 2" /></label>
+        <label>KICD grade<select value={grade} onChange={(e) => { setGrade(e.target.value); setNewClassPathwayId(""); }}>{["PP1","PP2",...Array.from({length:12},(_,i)=>`Grade ${i+1}`)].map((item)=><option key={item} value={item}>{item}</option>)}</select></label>
+        {Number(grade.replace("Grade ","")) >= 10 && <label>Senior School pathway<select value={newClassPathwayId} onChange={(e) => setNewClassPathwayId(e.target.value)}><option value="">Select pathway (required for pathway electives)</option>{pathways.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
         <button className="button button-primary" disabled={busy} onClick={createClass}>Create class</button>
         <h3 className="admin-subheading">Classes</h3>
         {classes.length ? classes.map((item) => <div className="admin-list-row" key={item.id}><b>{item.name}</b><span>{item.grade}</span></div>) : <p className="muted tiny">No classes created yet.</p>}
@@ -652,8 +669,8 @@ function AdminWorkspace({ token }: { token: string }) {
         <div>
           <label>Class<select value={allocationClassId} onChange={(e) => setAllocationClassId(e.target.value)}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.grade}</option>)}</select></label>
           <label>Teacher<select value={allocationTeacherId} onChange={(e) => setAllocationTeacherId(e.target.value)}>{users.filter((item) => item.role === 'teacher').map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select></label>
-          <label>Subject code<input value={allocationSubjectCode} onChange={(e) => setAllocationSubjectCode(e.target.value)} placeholder="e.g. MATHEMATICS" /></label>
-          <label>Subject name<input value={allocationSubjectName} onChange={(e) => setAllocationSubjectName(e.target.value)} placeholder="e.g. Mathematics" /></label>
+          <label>KICD grade offering<select value={allocationSubjectId} onChange={(e) => setAllocationSubjectId(e.target.value)}><option value="">Select an offered learning area</option>{subjectOfferings.map((item) => <option key={item.subjectId} value={item.subjectId}>{item.name} · {item.offeringType.replaceAll("_", " ")}{item.pathways.length ? ` · ${item.pathways.join("/")}` : ""}</option>)}</select></label>
+          <p className="muted tiny">{subjectOfferings.length} verified KICD offerings for the selected class grade. Senior School pathway-specific subjects require a matching class pathway.</p>
           <button className="button button-primary" disabled={busy || !classes.length || !users.some((item) => item.role === 'teacher')} onClick={createTeacherSubjectAssignment}>Save allocation</button>
         </div>
         <div>
