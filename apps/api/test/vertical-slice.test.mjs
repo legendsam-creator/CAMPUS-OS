@@ -235,13 +235,13 @@ if (!enabled) {
     const seniorOfferings = await app.inject({
       method: 'GET', url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${grade10Level.rows[0].id}`, headers
     });
-    const seniorSubjects = seniorOfferings.json().subjects;
-    const seniorCodes = seniorSubjects.map((item) => item.code);
+    const grade10SubjectRows = seniorOfferings.json().subjects;
+    const seniorCodes = grade10SubjectRows.map((item) => item.code);
     for (const code of ['COMMUNITY_SERVICE_LEARNING', 'CORE_MATHEMATICS', 'ESSENTIAL_MATHEMATICS', 'AVIATION', 'GEOGRAPHY', 'FINE_ARTS']) {
       assert.ok(seniorCodes.includes(code), `Grade 10 catalogue is missing ${code}`);
     }
-    assert.ok(seniorSubjects.find((item) => item.code === 'AVIATION').pathways.includes('STEM'));
-    assert.ok(seniorSubjects.find((item) => item.code === 'FINE_ARTS').pathways.includes('ARTS_SPORTS_SCIENCE'));
+    assert.ok(grade10SubjectRows.find((item) => item.code === 'AVIATION').pathways.includes('STEM'));
+    assert.ok(grade10SubjectRows.find((item) => item.code === 'FINE_ARTS').pathways.includes('ARTS_SPORTS_SCIENCE'));
     const verifiedCount = await pool.query(
       "SELECT count(*)::int AS count FROM curriculum_level_subjects WHERE level_id = $1 AND catalogue_status = 'verified'",
       [grade10Level.rows[0].id]
