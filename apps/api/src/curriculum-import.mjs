@@ -56,7 +56,7 @@ export async function stageCurriculumImport(pool, {
   if (!sha256Pattern.test(sourceSha256 ?? '')) throw new Error('Source checksum must be a lowercase SHA-256 hex digest.');
   requiredText(sourceVersion, 'sourceVersion', 120);
   requiredText(parserVersion, 'parserVersion', 120);
-  if (!Array.isArray(warnings) || warnings.some((item) => typeof item !== 'string' || item.length > 1000)) {
+  if (!Array.isArray(warnings) || warnings.length > 200 || warnings.some((item) => typeof item !== 'string' || item.length > 1000)) {
     throw new Error('Import warnings must be an array of short text messages.');
   }
   validateRecords(records);
