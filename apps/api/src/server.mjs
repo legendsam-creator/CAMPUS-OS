@@ -479,132 +479,55 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     const { termId, assignmentId, weekday, periodNumber, startsAt, endsAt, room } = request.body;
     if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(startsAt) || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(endsAt) || endsAt <= startsAt)
       return safeError(reply, 400, 'Enter a valid period time range with the end after the start.', 'INVALID_PERIOD_TIME');
-    const assignment = await pool.query('SELECT class_id, teacher_id FROM teacher_subject_assignments WHERE id = $1 AND school_id = $2', [assignmentId, request.user.schoolId]);
-    if (!assignment.rowCount) return safeError(reply, 400, 'Choose a teacher/subject allocation from this school.', 'INVALID_ASSIGNMENT');
-    const term = await pool.query(`SELECT id FROM school_terms WHERE id = $1 AND school_id = $2 AND status <> 'closed'`, [termId, request.user.schoolId]);
-    if (!term.rowCount) return safeError(reply, 400, 'Choose an open academic term from this school.', 'INVALID_TERM');
-    const id = randomUUID();
+    const client = await pool.connect();
     try {
-      const result = await pool.query(`INSERT INTO timetable_entries (id, school_id, term_id, assignment_id, class_id, teacher_id, weekday, period_number, starts_at, ends_at, room, created_by)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::time, $10::time, $11, $12)
-        RETURNING id, term_id AS "termId", class_id AS "classId", teacher_id AS "teacherId", weekday, period_number AS "periodNumber",
-        to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt", room`,
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [request.user.schoolId + ':' + termId + ':' + weekday]);
+      const assignment = await client.query(
+        'SELECT class_id, teacher_id FROM teacher_subject_assignments WHERE id = $1 AND school_id = $2 FOR SHARE',
+        [assignmentId, request.user.schoolId]);
+      if (!assignment.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Choose a teacher/subject allocation from this school.', 'INVALID_ASSIGNMENT');
+      }
+      const term = await client.query(
+        `SELECT id FROM school_terms WHERE id = $1 AND school_id = $2 AND status <> 'closed' FOR SHARE`,
+        [termId, request.user.schoolId]);
+      if (!term.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Choose an open academic term from this school.', 'INVALID_TERM');
+      }
+      const overlap = await client.query(
+        `SELECT id FROM timetable_entries
+         WHERE school_id = $1 AND term_id = $2 AND weekday = $3
+           AND (class_id = $4 OR teacher_id = $5)
+           AND starts_at < $7::time AND ends_at > $6::time
+         LIMIT 1`,
+        [request.user.schoolId, termId, weekday, assignment.rows[0].class_id, assignment.rows[0].teacher_id, startsAt, endsAt]);
+      if (overlap.rowCount) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 409, 'The class or teacher already has a period overlapping that time.', 'TIMETABLE_TIME_OVERLAP');
+      }
+      const id = randomUUID();
+      const result = await client.query(
+        `INSERT INTO timetable_entries (id, school_id, term_id, assignment_id, class_id, teacher_id, weekday, period_number, starts_at, ends_at, room, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::time, $10::time, $11, $12)
+         RETURNING id, term_id AS "termId", class_id AS "classId", teacher_id AS "teacherId", weekday, period_number AS "periodNumber",
+         to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt", room`,
         [id, request.user.schoolId, termId, assignmentId, assignment.rows[0].class_id, assignment.rows[0].teacher_id, weekday, periodNumber, startsAt, endsAt, room ?? null, request.user.sub]);
-      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub, type: 'timetable_entry.created',
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub, type: 'timetable_entry.created',
         entityType: 'timetable_entry', entityId: id, details: { termId, assignmentId, weekday, periodNumber } });
+      await client.query('COMMIT');
       return reply.code(201).send({ entry: result.rows[0] });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') return safeError(reply, 409, 'The class or teacher already has a timetable entry in that period.', 'TIMETABLE_CONFLICT');
       throw error;
-    }
+    } finally { client.release(); }
   });
 
-    app.get(`${apiPrefix}/curriculum/sources`, {
-    preHandler: [authenticate],
-    schema: { querystring: { type: 'object', additionalProperties: false,
-      properties: {
-        frameworkId: { type: 'string', format: 'uuid' },
-        stage: { type: 'string', enum: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'] }
-      } } }
-  }, async (request) => {
-    const result = await pool.query(
-      `SELECT s.id, s.framework_id AS "frameworkId", s.stage, s.publisher, s.title,
-              s.canonical_url AS "canonicalUrl", s.source_version AS "sourceVersion",
-              s.published_at AS "publishedAt", s.retrieved_at AS "retrievedAt",
-              s.checksum_sha256 AS "checksumSha256", s.license_status AS "licenseStatus",
-              s.attribution, s.status,
-              COALESCE(batches.items, '[]'::jsonb) AS "recentImportBatches"
-       FROM curriculum_sources s
-       LEFT JOIN LATERAL (
-         SELECT jsonb_agg(jsonb_build_object(
-           'id', b.id, 'status', b.status, 'sourceSha256', b.source_sha256, 'sourceVersion', b.source_version, 'parserVersion', b.parser_version,
-           'recordCounts', b.record_counts, 'warnings', b.warnings,
-           'startedAt', b.started_at, 'completedAt', b.completed_at
-         ) ORDER BY b.created_at DESC) AS items
-         FROM (
-           SELECT * FROM curriculum_import_batches WHERE source_id = s.id
-           ORDER BY created_at DESC LIMIT 5
-         ) b
-       ) batches ON true
-       WHERE ($1::uuid IS NULL OR s.framework_id = $1)
-         AND ($2::text IS NULL OR s.stage = $2)
-       ORDER BY CASE s.stage WHEN 'early-years' THEN 1 WHEN 'lower-primary' THEN 2
-         WHEN 'upper-primary' THEN 3 WHEN 'junior-school' THEN 4 ELSE 5 END, s.title`,
-      [request.query.frameworkId ?? null, request.query.stage ?? null]
-    );
-    return { sources: result.rows };
-  });
-
-  app.get(`${apiPrefix}/curriculum/frameworks`, { preHandler: [authenticate] }, async () => {
-    const result = await pool.query(
-      `SELECT id, code, name, jurisdiction, version, status
-       FROM curriculum_frameworks WHERE status = 'active' ORDER BY name`
-    );
-    return { frameworks: result.rows };
-  });
-
-  app.get(`${apiPrefix}/curriculum/levels`, {
-    preHandler: [authenticate],
-    schema: { querystring: { type: 'object', required: ['frameworkId'], additionalProperties: false,
-      properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
-  }, async (request) => {
-    const result = await pool.query(
-      `SELECT id, framework_id AS "frameworkId", code, name, sequence, stage, description
-       FROM curriculum_levels WHERE framework_id = $1 ORDER BY sequence`,
-      [request.query.frameworkId]
-    );
-    return { levels: result.rows };
-  });
-
-  app.get(`${apiPrefix}/curriculum/subjects`, {
-    preHandler: [authenticate],
-    schema: { querystring: { type: 'object', required: ['frameworkId', 'levelId'], additionalProperties: false,
-      properties: {
-        frameworkId: { type: 'string', format: 'uuid' },
-        levelId: { type: 'string', format: 'uuid' }
-      } } }
-  }, async (request) => {
-    const result = await pool.query(
-      `SELECT (cls.level_id::text || ':' || cs.id::text) AS id,
-              cs.id AS "subjectId", cls.level_id AS "levelId",
-              cs.framework_id AS "frameworkId", cs.code, cs.name, cs.category, cs.description,
-              cls.offering_type AS "offeringType", cls.official_design_url AS "officialDesignUrl",
-              cls.notes,
-              COALESCE(array_agg(DISTINCT CASE WHEN cl.stage = 'senior-school' THEN cp.code END) FILTER (WHERE cl.stage = 'senior-school' AND cp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
-       FROM curriculum_level_subjects cls
-       JOIN curriculum_levels cl ON cl.id = cls.level_id
-       JOIN curriculum_subjects cs ON cs.id = cls.subject_id
-       LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = cs.id
-       LEFT JOIN curriculum_pathways cp ON cp.id = csp.pathway_id
-       WHERE cs.framework_id = $1 AND cls.level_id = $2
-       GROUP BY cls.level_id, cl.stage, cs.id, cs.framework_id, cs.code, cs.name, cs.category, cs.description,
-                cls.offering_type, cls.official_design_url, cls.notes
-       ORDER BY cls.offering_type, cs.sequence, cs.name`,
-      [request.query.frameworkId, request.query.levelId]
-    );
-    return { subjects: result.rows };
-  });
-
-  app.get(`${apiPrefix}/curriculum/topics`, {
-    preHandler: [authenticate],
-    schema: { querystring: { type: 'object', required: ['levelId', 'subjectId'], additionalProperties: false,
-      properties: {
-        levelId: { type: 'string', format: 'uuid' },
-        subjectId: { type: 'string', format: 'uuid' }
-      } } }
-  }, async (request) => {
-    const result = await pool.query(
-      `SELECT id, level_id AS "levelId", subject_id AS "subjectId", code, title, description, sequence, status,
-              source_id AS "sourceId", source_locator AS "sourceLocator", source_version AS "sourceVersion"
-       FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 ORDER BY sequence`,
-      [request.query.levelId, request.query.subjectId]
-    );
-    return { topics: result.rows };
-  });
-
-
-
-  app.get(`${apiPrefix}/teacher/timetable`, {
+    app.get(`${apiPrefix}/teacher/timetable`, {
     preHandler: [authenticate, teacherOnly]
   }, async (request) => {
     const result = await pool.query(
