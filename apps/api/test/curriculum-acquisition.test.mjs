@@ -77,5 +77,5 @@ test('validates PDF and DOCX signatures rather than trusting MIME alone', () => 
     extension: 'docx',
     mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   });
-  assert.throws(() => detectCurriculumDocumentType('text/html', Buffer.from('<html>'), 'https://kicd.ac.ke/file'), /Unsupported document type/);
+  assert.throws(() => detectCurriculumDocumentType('application/vnd.openxmlformats-officedocument.wordprocessingml.document', Buffer.from([0x50, 0x4b]), 'https://docs.google.com/export'), /Unsupported document type/);\n  assert.throws(() => detectCurriculumDocumentType('text/html', Buffer.from('<html>'), 'https://kicd.ac.ke/file'), /Unsupported document type/);
 });
