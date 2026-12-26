@@ -83,7 +83,7 @@ const subjectDefinitions = [
   { code: 'CREATIVE_ARTS_SPORTS', name: 'Creative Arts and Sports', category: 'learning_area', stages: ['junior-school'] },
 
   // Senior School: four core learning areas (mathematics is a pathway-dependent choice).
-  { code: 'KISWAHILI_KSL', name: 'Kiswahili / Kenyan Sign Language (as applicable)', category: 'core', stages: ['senior-school'] },
+  { code: 'KISWAHILI_KSL', name: 'Kiswahili', category: 'core', stages: ['senior-school'] },
   { code: 'COMMUNITY_SERVICE_LEARNING', name: 'Community Service Learning (CSL)', category: 'core', stages: ['senior-school'] },
   { code: 'CORE_MATHEMATICS', name: 'Core Mathematics', category: 'core_choice', stages: ['senior-school'], pathways: ['STEM'] },
   { code: 'ESSENTIAL_MATHEMATICS', name: 'Essential Mathematics', category: 'core_choice', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES', 'ARTS_SPORTS_SCIENCE'] },
