@@ -7,7 +7,7 @@ Migration `011_teacher_subject_timetable.sql` adds:
 - `teacher_subject_assignments`: a school-owned mapping of class, active teacher and subject code/name.
 - `timetable_entries`: a term-scoped weekday/period with start/end times, optional room and a reference to a valid teacher/subject allocation.
 
-The database uses composite school-scoped foreign keys. A class can have only one allocation for a subject code. A class cannot have two entries in the same period, and a teacher cannot be booked in two classes in the same period for the same term.
+The database uses composite school-scoped foreign keys. A class can have only one allocation for a subject code. A class cannot have two entries in the same period, and a teacher cannot be booked in two classes in the same period for the same term. API writes also serialize timetable changes by school/term/day and reject time overlaps for either the class or teacher, even when different period numbers are supplied.
 
 ## Administrator workflow
 
