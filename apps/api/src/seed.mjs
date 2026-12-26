@@ -76,6 +76,12 @@ export async function seedDemoData(pool, env = process.env) {
       'Explain the difference between balanced and unbalanced forces. Give one everyday example of each.', IDS.teacher]
   );
   await seedCurriculum(pool);
+  await pool.query(
+    `UPDATE classes c SET curriculum_pathway_id = p.id
+     FROM curriculum_pathways p JOIN curriculum_frameworks f ON f.id = p.framework_id
+     WHERE c.id = $1 AND f.code = 'KE-CBC-CBE' AND p.code = 'STEM'`,
+    [IDS.class]
+  );
   return { ...IDS, studentEmail, teacherEmail, adminEmail };
 }
 
