@@ -171,10 +171,6 @@ export async function seedCurriculum(pool) {
       "DELETE FROM curriculum_subjects WHERE framework_id IN (SELECT id FROM curriculum_frameworks WHERE code = 'KE-844-SECONDARY')"
     );
 
-    await client.query('DELETE FROM curriculum_level_subjects WHERE level_id IN (SELECT id FROM curriculum_levels WHERE framework_id = $1)', [framework.id]);
-    await client.query('DELETE FROM curriculum_subject_pathways WHERE subject_id IN (SELECT id FROM curriculum_subjects WHERE framework_id = $1)', [framework.id]);
-    await client.query('DELETE FROM curriculum_pathways WHERE framework_id = $1', [framework.id]);
-
     const pathwayIds = new Map();
     for (let index = 0; index < pathways.length; index++) {
       const pathway = pathways[index];
@@ -182,7 +178,8 @@ export async function seedCurriculum(pool) {
       pathwayIds.set(pathway.code, id);
       await client.query(
         `INSERT INTO curriculum_pathways (id, framework_id, code, name, description, sequence)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence`,
         [id, framework.id, pathway.code, pathway.name, pathway.description, index + 1]
       );
     }
@@ -196,7 +193,7 @@ export async function seedCurriculum(pool) {
         `INSERT INTO curriculum_levels (id, framework_id, code, name, sequence, stage, description)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence,
-           stage = EXCLUDED.stage, description = EXCLUDED.description`,
+           stage = EXCLUDED.stage`,
         [id, framework.id, level.code, level.name, index + 1, level.stage, level.description]
       );
     }
@@ -211,13 +208,13 @@ export async function seedCurriculum(pool) {
         `INSERT INTO curriculum_subjects (id, framework_id, code, name, sequence, category, description)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence,
-           category = EXCLUDED.category, description = EXCLUDED.description`,
+           category = EXCLUDED.category`,
         [id, framework.id, subject.code, subject.name, index + 1, subject.category,
           'Learning area listed in the KICD curriculum catalogue. Follow the linked grade-level curriculum design for detailed strands, sub-strands and expected learning outcomes.']
       );
       for (const pathwayCode of subject.pathways ?? []) {
         await client.query(
-          'INSERT INTO curriculum_subject_pathways (subject_id, pathway_id) VALUES ($1, $2)',
+          'INSERT INTO curriculum_subject_pathways (subject_id, pathway_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
           [id, pathwayIds.get(pathwayCode)]
         );
       }
@@ -237,7 +234,8 @@ export async function seedCurriculum(pool) {
             : 'Refer to the linked KICD grade-level design for current learning outcomes and assessment guidance.');
         await client.query(
           `INSERT INTO curriculum_level_subjects (level_id, subject_id, offering_type, official_design_url, notes)
-           VALUES ($1, $2, $3, $4, $5)`,
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (level_id, subject_id) DO NOTHING`,
           [levelId, subjectId, offeringType(subject, level.stage), designUrl(level.stage), note]
         );
       }
