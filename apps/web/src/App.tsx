@@ -385,7 +385,7 @@ function TeacherWorkspace({ token, online }: { token: string; online: boolean })
     </div>
     <div className="teacher-authoring-grid teacher-lists">
       <section className="panel"><div className="section-heading"><div><div className="eyebrow">YOUR CLASS</div><h2>Resources</h2></div><span className="count-tag">{resources.length}</span></div>
-        {resources.length ? resources.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.subject}</small></div><span>{(item as Resource & { isPublished?: boolean }).isPublished ? 'Published' : 'Draft'}</span></div>) : <p className="muted tiny">No resources created yet.</p>}
+        {resources.length ? resources.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.subject}</small></div><span>{item.isPublished ? 'Published' : 'Draft'}</span></div>) : <p className="muted tiny">No resources created yet.</p>}
       </section>
       <section className="panel"><div className="section-heading"><div><div className="eyebrow">YOUR CLASS</div><h2>Assignments</h2></div><span className="count-tag">{assignments.length}</span></div>
         {assignments.length ? assignments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.dueAt ? new Date(item.dueAt).toLocaleString() : 'No due date'}</small></div><span>{item.status}</span></div>) : <p className="muted tiny">No assignments created yet.</p>}
