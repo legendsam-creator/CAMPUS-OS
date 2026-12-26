@@ -1,4 +1,8 @@
 -- School-scoped attendance sessions and per-learner records.
+-- Required as a referenced candidate key for class-bound attendance records.
+CREATE UNIQUE INDEX IF NOT EXISTS users_school_class_id_unique_idx
+  ON users(school_id, class_id, id);
+
 CREATE TABLE IF NOT EXISTS attendance_sessions (
   id UUID PRIMARY KEY,
   school_id UUID NOT NULL,
