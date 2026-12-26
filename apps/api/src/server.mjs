@@ -386,7 +386,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
   app.get(`${apiPrefix}/admin/academic-years`, { preHandler: [authenticate, adminOnly] }, async (request) => {
     const result = await pool.query(
-      `SELECT id, name, start_date AS "startDate", end_date AS "endDate", status,
+      `SELECT id, name, to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status,
               created_at AS "createdAt"
        FROM academic_years WHERE school_id = $1
        ORDER BY start_date DESC, name`,
@@ -415,7 +415,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       const result = await client.query(
         `INSERT INTO academic_years (id, school_id, name, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, name, start_date AS "startDate", end_date AS "endDate", status`,
+         RETURNING id, name, to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status`,
         [id, request.user.schoolId, name.trim(), startDate, endDate, status]
       );
       await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
@@ -439,7 +439,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   }, async (request) => {
     const result = await pool.query(
       `SELECT id, academic_year_id AS "academicYearId", name, sequence,
-              start_date AS "startDate", end_date AS "endDate", status
+              to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status
        FROM school_terms WHERE school_id = $1 AND academic_year_id = $2
        ORDER BY sequence`,
       [request.user.schoolId, request.params.academicYearId]
@@ -497,7 +497,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         `INSERT INTO school_terms (id, school_id, academic_year_id, name, sequence, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING id, academic_year_id AS "academicYearId", name, sequence,
-                   start_date AS "startDate", end_date AS "endDate", status`,
+                   to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status`
         [id, request.user.schoolId, request.params.academicYearId, name.trim(), sequence, startDate, endDate, status]
       );
       await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
