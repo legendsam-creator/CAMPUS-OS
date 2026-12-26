@@ -18,14 +18,14 @@ See docs/ADR-010-school-local-first.md, docs/FULL-SOFTWARE-ROADMAP.md, docs/ACAD
 - IndexedDB caching for resources, notes, drafts, pending submissions and returned marks.
 - Offline submission queue, idempotency protection, signed server receipts and per-record retry isolation so one failed queued item does not block other work.
 - Teacher inbox, marking, class resource/assignment authoring and student feedback retrieval.
-- School administrator overview, class and account management, plus school-scoped academic-year and term setup with active-period, date-range and overlap constraints.
+- School administrator overview, class and account management, plus school-scoped academic-year and term setup with active-period, date-range and overlap constraints, and teacher attendance recording with class-roster validation.
 - Kenya CBC/CBE curriculum index covering PP1–PP2 and Grades 1–12, with grade-level learning areas, Senior School pathways and links to official KICD curriculum designs. The catalogue does not invent syllabus topics or learning outcomes.
 - Attributed KICD source registry, SHA-256 import-batch provenance, parser-version tracking and a structured draft-only curriculum import service. Imported records remain drafts; existing topics and outcomes are not overwritten. See docs/CURRICULUM-INGESTION.md.
 - Fictional Grade 10 demo seed and API integration-test source.
 
 ## Not yet implemented
 
-PDF/document retrieval and extraction, full reviewed Kenyan curriculum content approval and original learning library; complete school administration and teacher workflows; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
+PDF/document retrieval and extraction, full reviewed Kenyan curriculum content approval and original learning library; complete school administration and teacher workflows; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; timetable and teacher/subject allocation workflows; optional cloud control plane; public deployment; real-device offline verification.
 
 This is a development foundation. Use fictional data only.
 
