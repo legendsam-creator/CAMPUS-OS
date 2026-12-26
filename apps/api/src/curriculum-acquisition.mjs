@@ -66,7 +66,7 @@ export function detectCurriculumDocumentType(mimeValue, bytes, originalUrl) {
     return { extension: 'pdf', mime: mime || 'application/pdf' };
   }
   const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  if ((mime === docxMime || /\.docx(?:$|[?#])/i.test(originalUrl)) && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+  if ((mime === docxMime || /\.docx(?:$|[?#])/i.test(originalUrl)) && bytes.subarray(0, 4).toString('hex') === '504b0304') {
     return { extension: 'docx', mime: mime || docxMime };
   }
   throw new Error('Unsupported document type (' + (mime || 'unknown') + '). Only PDF and DOCX are accepted.');
