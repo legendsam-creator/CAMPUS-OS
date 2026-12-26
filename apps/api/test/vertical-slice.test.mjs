@@ -266,12 +266,26 @@ if (!enabled) {
     assert.equal(duplicate.duplicate, true);
     assert.equal(duplicate.batchId, staged.batchId);
     assert.equal(duplicate.recordCounts.topicsInserted, 1);
-    const reparse = await stageCurriculumImport(pool, { ...payload, parserVersion: 'campusos-structured-import-test-2' });
+    const extendedPayload = {
+      ...payload,
+      parserVersion: 'campusos-structured-import-test-2',
+      records: payload.records.map((topic) => ({
+        ...topic,
+        outcomes: [...topic.outcomes, {
+          code: 'OUTCOME-2', description: 'Compare two geographical explanations.', sequence: 2,
+          sourceLocator: 'Senior School Geography design, page 24'
+        }]
+      }))
+    };
+    const reparse = await stageCurriculumImport(pool, extendedPayload);
     assert.equal(reparse.status, 'needs_review');
     assert.equal(reparse.duplicate, false);
     assert.equal(reparse.recordCounts.topicsInserted, 0);
     assert.equal(reparse.recordCounts.topicsSkipped, 1);
+    assert.equal(reparse.recordCounts.outcomesInserted, 1);
     assert.equal(reparse.recordCounts.outcomesSkipped, 1);
+    const importedOutcomes = await pool.query('SELECT code FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence', [imported.rows[0].id]);
+    assert.deepEqual(importedOutcomes.rows.map((row) => row.code), ['OUTCOME-1', 'OUTCOME-2']);
     const batches = await pool.query(
       'SELECT status, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
       [source.rows[0].id, [staged.batchId, reparse.batchId]]
