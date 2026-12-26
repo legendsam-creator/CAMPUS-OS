@@ -372,6 +372,19 @@ function AdminWorkspace({ token }: { token: string }) {
   const [termStatus, setTermStatus] = useState<'planned' | 'active' | 'closed'>('planned');
   const [classes, setClasses] = useState<AdminClass[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [teacherSubjectAssignments, setTeacherSubjectAssignments] = useState<Array<{ id: string; classId: string; className: string; teacherId: string; teacherName: string; subjectCode: string; subjectName: string }>>([]);
+  const [allocationClassId, setAllocationClassId] = useState('');
+  const [allocationTeacherId, setAllocationTeacherId] = useState('');
+  const [allocationSubjectCode, setAllocationSubjectCode] = useState('');
+  const [allocationSubjectName, setAllocationSubjectName] = useState('');
+  const [timetableAssignmentId, setTimetableAssignmentId] = useState('');
+  const [timetableWeekday, setTimetableWeekday] = useState('1');
+  const [timetablePeriod, setTimetablePeriod] = useState('1');
+  const [timetableStart, setTimetableStart] = useState('08:00');
+  const [timetableEnd, setTimetableEnd] = useState('08:40');
+  const [timetableRoom, setTimetableRoom] = useState('');
+  const [timetableEntries, setTimetableEntries] = useState<Array<{ id: string; className: string; teacherName: string; subjectName: string; weekday: number; periodNumber: number; startsAt: string; endsAt: string; room: string | null }>>([]);
+
   const [className, setClassName] = useState('');
   const [grade, setGrade] = useState('Grade 10');
   const [displayName, setDisplayName] = useState('');
@@ -394,6 +407,11 @@ function AdminWorkspace({ token }: { token: string }) {
       setOverview(summary.overview);
       setClasses(classResult.classes);
       setUsers(userResult.users);
+      const allocationResult = await api<{ assignments: typeof teacherSubjectAssignments }>('/admin/teacher-subject-assignments', token);
+      setTeacherSubjectAssignments(allocationResult.assignments);
+      setAllocationClassId((current) => current || classResult.classes[0]?.id || '');
+      setAllocationTeacherId((current) => current || userResult.users.find((item) => item.role === 'teacher')?.id || '');
+
       setAcademicYears(yearResult.academicYears);
       setSelectedAcademicYearId((current) => current && yearResult.academicYears.some((item) => item.id === current)
         ? current : yearResult.academicYears[0]?.id ?? '');
@@ -445,6 +463,50 @@ function AdminWorkspace({ token }: { token: string }) {
       setTerms(updated.terms);
       await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Term creation failed.'); }
+    finally { setBusy(false); }
+  };
+
+
+  const createTeacherSubjectAssignment = async () => {
+    if (!allocationClassId || !allocationTeacherId || !allocationSubjectCode.trim() || !allocationSubjectName.trim()) {
+      setError('Choose a class and teacher, then enter a subject code and name.'); return;
+    }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api('/admin/teacher-subject-assignments', token, { method: 'POST', body: JSON.stringify({
+        classId: allocationClassId, teacherId: allocationTeacherId,
+        subjectCode: allocationSubjectCode.trim().toUpperCase(), subjectName: allocationSubjectName.trim()
+      }) });
+      setAllocationSubjectCode(''); setAllocationSubjectName('');
+      setMessage('Teacher and subject allocated to the class.');
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Teacher/subject allocation failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const loadTimetable = async () => {
+    if (!selectedAcademicYearId || !terms.length) { setTimetableEntries([]); return; }
+    const term = terms.find((item) => item.status !== 'closed') ?? terms[0];
+    if (!term) { setTimetableEntries([]); return; }
+    try {
+      const result = await api<{ entries: typeof timetableEntries }>(`/admin/timetable?termId=${term.id}`, token);
+      setTimetableEntries(result.entries);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load timetable.'); }
+  };
+
+  const createTimetableEntry = async () => {
+    const term = terms.find((item) => item.status !== 'closed') ?? terms[0];
+    if (!term || !timetableAssignmentId) { setError('Create or select an academic term and teacher/subject allocation first.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api('/admin/timetable', token, { method: 'POST', body: JSON.stringify({
+        termId: term.id, assignmentId: timetableAssignmentId,
+        weekday: Number(timetableWeekday), periodNumber: Number(timetablePeriod),
+        startsAt: timetableStart, endsAt: timetableEnd, room: timetableRoom.trim() || undefined
+      }) });
+      setMessage('Timetable period created.');
+      await loadTimetable();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Timetable entry could not be saved.'); }
     finally { setBusy(false); }
   };
 
@@ -542,12 +604,105 @@ function AdminWorkspace({ token }: { token: string }) {
         </div>
       </div>
     </section>
+
+    <section className="admin-panel admin-calendar">
+      <div className="eyebrow">TEACHING ALLOCATION</div><h2>Assign teachers to class subjects</h2>
+      <div className="admin-calendar-grid">
+        <div>
+          <label>Class<select value={allocationClassId} onChange={(e) => setAllocationClassId(e.target.value)}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.grade}</option>)}</select></label>
+          <label>Teacher<select value={allocationTeacherId} onChange={(e) => setAllocationTeacherId(e.target.value)}>{users.filter((item) => item.role === 'teacher').map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select></label>
+          <label>Subject code<input value={allocationSubjectCode} onChange={(e) => setAllocationSubjectCode(e.target.value)} placeholder="e.g. MATHEMATICS" /></label>
+          <label>Subject name<input value={allocationSubjectName} onChange={(e) => setAllocationSubjectName(e.target.value)} placeholder="e.g. Mathematics" /></label>
+          <button className="button button-primary" disabled={busy || !classes.length || !users.some((item) => item.role === 'teacher')} onClick={createTeacherSubjectAssignment}>Save allocation</button>
+        </div>
+        <div>
+          <h3 className="admin-subheading">Existing allocations</h3>
+          {teacherSubjectAssignments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.subjectName}</b><small>{item.className} · {item.teacherName}</small></div><span>{item.subjectCode}</span></div>)}
+          {!teacherSubjectAssignments.length && <p className="muted tiny">No teacher/subject allocations yet.</p>}
+        </div>
+      </div>
+    </section>
+    <section className="admin-panel admin-calendar">
+      <div className="eyebrow">TIMETABLE</div><h2>Build the class timetable</h2>
+      <p className="muted tiny">Periods are linked to an academic term and an approved teacher/subject allocation. The database prevents a class or teacher from being booked twice in the same period.</p>
+      <div className="admin-calendar-grid">
+        <div>
+          <label>Teacher / subject allocation<select value={timetableAssignmentId} onChange={(e) => setTimetableAssignmentId(e.target.value)}><option value="">Select allocation</option>{teacherSubjectAssignments.map((item) => <option key={item.id} value={item.id}>{item.className} · {item.subjectName} · {item.teacherName}</option>)}</select></label>
+          <label>Weekday<select value={timetableWeekday} onChange={(e) => setTimetableWeekday(e.target.value)}>{['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((day,index)=><option key={day} value={index+1}>{day}</option>)}</select></label>
+          <label>Period number<input type="number" min="1" max="16" value={timetablePeriod} onChange={(e) => setTimetablePeriod(e.target.value)} /></label>
+          <label>Start time<input type="time" value={timetableStart} onChange={(e) => setTimetableStart(e.target.value)} /></label>
+          <label>End time<input type="time" value={timetableEnd} onChange={(e) => setTimetableEnd(e.target.value)} /></label>
+          <label>Room (optional)<input value={timetableRoom} onChange={(e) => setTimetableRoom(e.target.value)} placeholder="e.g. Lab 2" /></label>
+          <button className="button button-primary" disabled={busy || !terms.length || !teacherSubjectAssignments.length} onClick={createTimetableEntry}>Add timetable period</button>
+        </div>
+        <div>
+          <h3 className="admin-subheading">Scheduled periods</h3>
+          {timetableEntries.map((item) => <div className="admin-list-row" key={item.id}><div><b>{['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][item.weekday]} · Period {item.periodNumber}: {item.subjectName}</b><small>{item.className} · {item.teacherName} · {item.startsAt}–{item.endsAt}</small></div><span>{item.room ?? 'No room'}</span></div>)}
+          {!timetableEntries.length && <p className="muted tiny">No timetable periods for the selected academic term.</p>}
+        </div>
+      </div>
+    </section>
     <section className="admin-panel admin-users">
       <div className="section-heading"><div><div className="eyebrow">DIRECTORY</div><h2>School accounts</h2></div><button className="text-button" onClick={refresh}>Refresh</button></div>
       {users.length ? <div className="admin-user-list">{users.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.displayName}</b><small>{item.email}</small></div><span>{item.role} · {item.className ?? 'School-wide'}</span></div>)}</div> : <p className="muted tiny">No accounts available.</p>}
     </section>
     {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
   </main>;
+}
+
+
+function TeacherAttendanceRegister({ token, online }: { token: string; online: boolean }) {
+  const today = new Date();
+  const localDate = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
+  const [attendanceDate, setAttendanceDate] = useState(localDate);
+  const [students, setStudents] = useState<Array<{ studentId: string; studentName: string; status: 'unmarked' | 'present' | 'absent' | 'late' | 'excused'; note: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const refresh = useCallback(async () => {
+    if (!online || !attendanceDate) return;
+    try {
+      const result = await api<{ students: typeof students }>(`/teacher/attendance/roster?attendanceDate=${attendanceDate}`, token);
+      setStudents(result.students);
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load the class register.'); }
+  }, [token, online, attendanceDate]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const update = (studentId: string, patch: Partial<(typeof students)[number]>) =>
+    setStudents((current) => current.map((student) => student.studentId === studentId ? { ...student, ...patch } : student));
+  const save = async () => {
+    if (!students.length || students.some((student) => student.status === 'unmarked')) {
+      setError('Mark every learner before saving the daily register.'); return;
+    }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ summary: Array<{ status: string; count: number }> }>('/teacher/attendance', token, {
+        method: 'POST', body: JSON.stringify({ attendanceDate, records: students.map(({ studentId, status, note }) => ({ studentId, status, note })) })
+      });
+      setMessage(`Attendance saved. ${result.summary.map((item) => `${item.status}: ${item.count}`).join(' · ')}`);
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Attendance could not be saved.'); }
+    finally { setBusy(false); }
+  };
+  const counts = students.reduce((acc, item) => { acc[item.status] = (acc[item.status] ?? 0) + 1; return acc; }, {} as Record<string, number>);
+  return <section className="panel">
+    <div className="section-heading"><div><div className="eyebrow">DAILY CLASS REGISTER</div><h2>Attendance</h2><p className="muted">Load the full class roster, mark each learner and save a dated register.</p></div><button className="button button-quiet" onClick={refresh} disabled={!online}>Refresh</button></div>
+    {!online && <div className="notice">Attendance recording requires a connection. No offline attendance is claimed as saved.</div>}
+    <label>Attendance date<input type="date" value={attendanceDate} onChange={(e) => setAttendanceDate(e.target.value)} /></label>
+    <div className="admin-metrics">{['present','absent','late','excused','unmarked'].map((status)=><article className="admin-metric" key={status}><span>{status}</span><strong>{counts[status] ?? 0}</strong></article>)}</div>
+    {students.map((student) => <div className="admin-list-row" key={student.studentId}>
+      <b>{student.studentName}</b>
+      <div className="attendance-controls">
+        <select aria-label={`Attendance status for ${student.studentName}`} value={student.status} onChange={(e) => update(student.studentId, { status: e.target.value as typeof student.status })}>
+          <option value="unmarked">Unmarked</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option>
+        </select>
+        <input aria-label={`Attendance note for ${student.studentName}`} value={student.note} onChange={(e) => update(student.studentId, { note: e.target.value })} placeholder="Optional note" maxLength={500} />
+      </div>
+    </div>)}
+    {!students.length && <p className="muted tiny">No active learners found in this class, or the register could not be loaded.</p>}
+    <button className="button button-primary" disabled={!online || busy || !students.length || students.some((student) => student.status === 'unmarked')} onClick={save}>{busy ? 'Saving register…' : 'Save attendance register'}</button>
+    {message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}
+  </section>;
 }
 
 function TeacherWorkspace({ token, online, accountKey }: { token: string; online: boolean; accountKey: string }) {
@@ -645,6 +800,7 @@ function TeacherWorkspace({ token, online, accountKey }: { token: string; online
   return <main className="teacher-layout">
     <div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Teaching workspace</h2><p className="muted">Create class materials, publish assignments and review learner work.</p></div><button className="button button-quiet" onClick={refresh}>Refresh workspace</button></div>
     {!online && <div className="notice">Authoring and marking require a connection. Previously downloaded class materials remain available from this device.</div>}
+    <TeacherAttendanceRegister token={token} online={online} />
     <div className="teacher-authoring-grid">
       <section className="panel">
         <div className="eyebrow">LEARNING MATERIALS</div><h2>Create a resource</h2>
