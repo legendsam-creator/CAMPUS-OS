@@ -379,6 +379,119 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { outcomes: result.rows };
   });
 
+  app.get(`${apiPrefix}/admin/academic-years`, { preHandler: [authenticate, adminOnly] }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, name, start_date AS "startDate", end_date AS "endDate", status,
+              created_at AS "createdAt"
+       FROM academic_years WHERE school_id = $1
+       ORDER BY start_date DESC, name`,
+      [request.user.schoolId]
+    );
+    return { academicYears: result.rows };
+  });
+
+  app.post(`${apiPrefix}/admin/academic-years`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { body: { type: 'object', required: ['name', 'startDate', 'endDate'], additionalProperties: false,
+      properties: {
+        name: { type: 'string', minLength: 2, maxLength: 100 },
+        startDate: { type: 'string', format: 'date' },
+        endDate: { type: 'string', format: 'date' },
+        status: { type: 'string', enum: ['planned', 'active', 'closed'] }
+      } } }
+  }, async (request, reply) => {
+    const { name, startDate, endDate } = request.body;
+    const status = request.body.status ?? 'planned';
+    if (endDate < startDate) return safeError(reply, 400, 'Academic year end date must not precede its start date.', 'INVALID_DATE_RANGE');
+    const id = randomUUID();
+    try {
+      const result = await pool.query(
+        `INSERT INTO academic_years (id, school_id, name, start_date, end_date, status)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, name, start_date AS "startDate", end_date AS "endDate", status`,
+        [id, request.user.schoolId, name.trim(), startDate, endDate, status]
+      );
+      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+        type: 'academic_year.created', entityType: 'academic_year', entityId: id, details: { name: name.trim(), status } });
+      return reply.code(201).send({ academicYear: result.rows[0] });
+    } catch (error) {
+      if (error.code === '23505') return safeError(reply, 409,
+        status === 'active' ? 'This school already has an active academic year or the year name is already used.' : 'An academic year with that name already exists.',
+        'ACADEMIC_YEAR_EXISTS');
+      throw error;
+    }
+  });
+
+  app.get(`${apiPrefix}/admin/academic-years/:academicYearId/terms`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { params: { type: 'object', required: ['academicYearId'], properties: { academicYearId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, academic_year_id AS "academicYearId", name, sequence,
+              start_date AS "startDate", end_date AS "endDate", status
+       FROM school_terms WHERE school_id = $1 AND academic_year_id = $2
+       ORDER BY sequence`,
+      [request.user.schoolId, request.params.academicYearId]
+    );
+    return { terms: result.rows };
+  });
+
+  app.post(`${apiPrefix}/admin/academic-years/:academicYearId/terms`, {
+    preHandler: [authenticate, adminOnly],
+    schema: {
+      params: { type: 'object', required: ['academicYearId'], properties: { academicYearId: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', required: ['name', 'sequence', 'startDate', 'endDate'], additionalProperties: false,
+        properties: {
+          name: { type: 'string', minLength: 2, maxLength: 100 },
+          sequence: { type: 'integer', minimum: 1, maximum: 6 },
+          startDate: { type: 'string', format: 'date' },
+          endDate: { type: 'string', format: 'date' },
+          status: { type: 'string', enum: ['planned', 'active', 'closed'] }
+        } }
+    }
+  }, async (request, reply) => {
+    const { name, sequence, startDate, endDate } = request.body;
+    const status = request.body.status ?? 'planned';
+    if (endDate < startDate) return safeError(reply, 400, 'Term end date must not precede its start date.', 'INVALID_DATE_RANGE');
+    const year = await pool.query(
+      'SELECT id, start_date, end_date, status FROM academic_years WHERE id = $1 AND school_id = $2',
+      [request.params.academicYearId, request.user.schoolId]
+    );
+    if (!year.rowCount) return safeError(reply, 404, 'Academic year not found in this school.', 'ACADEMIC_YEAR_NOT_FOUND');
+    if (startDate < year.rows[0].start_date.toISOString().slice(0, 10) ||
+        endDate > year.rows[0].end_date.toISOString().slice(0, 10)) {
+      return safeError(reply, 400, 'Term dates must fall within the selected academic year.', 'TERM_OUTSIDE_ACADEMIC_YEAR');
+    }
+    if (status === 'active' && year.rows[0].status !== 'active') {
+      return safeError(reply, 409, 'A term can only be active inside an active academic year.', 'ACADEMIC_YEAR_NOT_ACTIVE');
+    }
+    const overlap = await pool.query(
+      `SELECT id FROM school_terms
+       WHERE school_id = $1 AND academic_year_id = $2
+         AND daterange(start_date, end_date, '[]') && daterange($3::date, $4::date, '[]')
+       LIMIT 1`,
+      [request.user.schoolId, request.params.academicYearId, startDate, endDate]
+    );
+    if (overlap.rowCount) return safeError(reply, 409, 'Term dates overlap an existing term in this academic year.', 'TERM_DATE_OVERLAP');
+    const id = randomUUID();
+    try {
+      const result = await pool.query(
+        `INSERT INTO school_terms (id, school_id, academic_year_id, name, sequence, start_date, end_date, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, academic_year_id AS "academicYearId", name, sequence,
+                   start_date AS "startDate", end_date AS "endDate", status`,
+        [id, request.user.schoolId, request.params.academicYearId, name.trim(), sequence, startDate, endDate, status]
+      );
+      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+        type: 'school_term.created', entityType: 'school_term', entityId: id,
+        details: { academicYearId: request.params.academicYearId, sequence, status } });
+      return reply.code(201).send({ term: result.rows[0] });
+    } catch (error) {
+      if (error.code === '23505') return safeError(reply, 409, 'The term sequence or name is already used in this academic year.', 'TERM_EXISTS');
+      throw error;
+    }
+  });
+
   app.get(`${apiPrefix}/admin/overview`, { preHandler: [authenticate, adminOnly] }, async (request) => {
     const schoolId = request.user.schoolId;
     const result = await pool.query(
@@ -387,7 +500,9 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
          (SELECT count(*) FROM users WHERE school_id = $1 AND is_active = true) AS users,
          (SELECT count(*) FROM resources WHERE school_id = $1) AS resources,
          (SELECT count(*) FROM assignments WHERE school_id = $1) AS assignments,
-         (SELECT count(*) FROM submissions WHERE school_id = $1) AS submissions`,
+         (SELECT count(*) FROM submissions WHERE school_id = $1) AS submissions,
+         (SELECT count(*) FROM academic_years WHERE school_id = $1) AS "academicYears",
+         (SELECT count(*) FROM school_terms WHERE school_id = $1) AS terms`,
       [schoolId]
     );
     return { overview: Object.fromEntries(Object.entries(result.rows[0]).map(([key, value]) => [key, Number(value)])) };
