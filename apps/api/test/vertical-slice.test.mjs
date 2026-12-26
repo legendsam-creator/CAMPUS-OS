@@ -141,6 +141,27 @@ if (!enabled) {
     assert.equal(seniorSources.statusCode, 200);
     assert.equal(seniorSources.json().sources.length, 1);
     assert.equal(seniorSources.json().sources[0].stage, 'senior-school');
+    const batchId = randomUUID();
+    await pool.query(
+      `INSERT INTO curriculum_import_batches (id, source_id, source_sha256, parser_version, status, record_counts, warnings, completed_at)
+       VALUES ($1, $2, $3, 'cbc-parser-test-1', 'needs_review', $4::jsonb, $5::jsonb, now())`,
+      [batchId, seniorSources.json().sources[0].id, 'a'.repeat(64), JSON.stringify({ topics: 12, outcomes: 48 }), JSON.stringify(['Two headings need human review.'])]
+    );
+    const sourceWithBatch = await app.inject({ method: 'GET', url: `/api/v1/curriculum/sources?frameworkId=${framework.id}&stage=senior-school`, headers });
+    const batches = sourceWithBatch.json().sources[0].recentImportBatches;
+    assert.equal(batches.length, 1);
+    assert.equal(batches[0].id, batchId);
+    assert.equal(batches[0].status, 'needs_review');
+    assert.equal(batches[0].recordCounts.topics, 12);
+    assert.equal(batches[0].warnings.length, 1);
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO curriculum_import_batches (id, source_id, source_sha256, parser_version, status)
+         VALUES ($1, $2, 'not-a-sha256', 'cbc-parser-test-1', 'staged')`,
+        [randomUUID(), seniorSources.json().sources[0].id]
+      ),
+      (error) => error.code === '23514'
+    );
     const anonymousSources = await app.inject({ method: 'GET', url: '/api/v1/curriculum/sources' });
     assert.equal(anonymousSources.statusCode, 401);
 
