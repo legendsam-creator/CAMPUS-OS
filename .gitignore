@@ -8,3 +8,4 @@ coverage/
 
 # Locally acquired curriculum source documents and extracted text
 .data/curriculum/
+**/.data/curriculum/
