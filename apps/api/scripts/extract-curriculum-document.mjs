@@ -13,7 +13,7 @@ const execFile = promisify(execFileCallback);
 const [documentId, ...flags] = process.argv.slice(2);
 const useOcr = flags.includes('--ocr');
 const parserName = 'CampusOS curriculum extractor';
-const parserVersion = '1.0.0';
+const parserVersion = '1.1.0';
 
 async function extractPdf(bytes) {
   const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, disableFontFace: true, isEvalSupported: false });
