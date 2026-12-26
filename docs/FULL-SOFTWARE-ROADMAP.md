@@ -86,8 +86,9 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 ### P1 — School administration and identity
 - Admin workspace and secure account/class/subject management.
 - Staff and learner lifecycle, recovery and session controls.
-- School-scoped academic-year and term management, including active-period constraints, term date validation, overlap prevention and audit events. Timetable and staff allocation remain separate work.
+- School-scoped academic-year and term management, including active-period constraints, term date validation, overlap prevention and audit events. Timetable and staff allocation remain separate work. Teacher attendance APIs now provide the first attendance workflow foundation.
 - Audit and school configuration.
+- Teacher attendance entry and learner attendance history, constrained to the teacher's assigned class and the authenticated learner.
 
 ### P2 — Complete teaching and learning workflows
 - Teacher authoring and publishing workspace.
@@ -110,7 +111,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 - Safe execution boundaries and accessible alternatives.
 
 ### P5 — School operations and reporting
-- Attendance, timetable, class/subject allocation and school reports.
+- Timetable periods, teacher/subject allocation and school reports. A first attendance API slice now supports teacher recording, class-roster validation, per-learner history and school-scoped database constraints.
 - Exports and operational dashboards.
 - Optional control-plane integration without moving core learner data off school infrastructure.
 
