@@ -458,6 +458,8 @@ if (!enabled) {
         name: 'Academic Year 2027', startDate: '2027-01-01', endDate: '2027-12-31', status: 'active'
       } });
     assert.equal(academicYear.statusCode, 201);
+    assert.equal(academicYear.json().academicYear.startDate, '2027-01-01');
+    assert.equal(academicYear.json().academicYear.endDate, '2027-12-31');
     const yearId = academicYear.json().academicYear.id;
     const duplicateActiveYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
       headers: { authorization: `Bearer ${adminToken}` }, payload: {
@@ -481,6 +483,8 @@ if (!enabled) {
         name: 'Term 1', sequence: 1, startDate: '2027-01-04', endDate: '2027-04-02', status: 'active'
       } });
     assert.equal(firstTerm.statusCode, 201);
+    assert.equal(firstTerm.json().term.startDate, '2027-01-04');
+    assert.equal(firstTerm.json().term.endDate, '2027-04-02');
     const overlappingTerm = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${yearId}/terms`,
       headers: { authorization: `Bearer ${adminToken}` }, payload: {
         name: 'Overlapping Term', sequence: 2, startDate: '2027-03-01', endDate: '2027-06-01'
