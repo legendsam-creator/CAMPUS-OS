@@ -301,6 +301,10 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         await client.query('ROLLBACK');
         return safeError(reply, 400, 'Attendance contains a learner outside your assigned class roster.', 'INVALID_CLASS_ROSTER');
       }
+      if (studentIds.length !== allowed.size) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'A daily register must include every active learner in the assigned class.', 'INCOMPLETE_CLASS_ROSTER');
+      }
       const sessionId = randomUUID();
       const session = await client.query(
         `INSERT INTO attendance_sessions (id, school_id, class_id, attendance_date, created_by)
