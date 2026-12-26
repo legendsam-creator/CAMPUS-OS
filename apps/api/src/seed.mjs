@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { createPool } from './db.mjs';
+import { seedCurriculum } from './curriculum.mjs';
 
 export const IDS = {
   school: '10000000-0000-4000-8000-000000000001',
@@ -74,6 +75,7 @@ export async function seedDemoData(pool, env = process.env) {
     [IDS.assignment, IDS.school, IDS.class, 'Forces: Short Written Exercise',
       'Explain the difference between balanced and unbalanced forces. Give one everyday example of each.', IDS.teacher]
   );
+  await seedCurriculum(pool);
   return { ...IDS, studentEmail, teacherEmail, adminEmail };
 }
 
