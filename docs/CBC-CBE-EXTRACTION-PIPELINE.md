@@ -27,9 +27,9 @@ Official starting catalogues:
 
 - KICD source registry for Early Years, Lower Primary, Upper Primary, Junior School and Senior School.
 - Source provenance fields and SHA-256 import-batch deduplication.
-- Versioned structured JSON import with framework/stage/grade-subject validation, source locators, warnings and draft-only writes.
+- Versioned structured JSON import with framework/stage/grade-subject validation, source locators, warnings and draft-only writes for topics, learning outcomes, learning experiences and assessment rubrics. Re-imports append missing records but do not overwrite existing records.
 - Curriculum browser exposes the catalogue and source/import history.
 
 ## Not yet implemented
 
-Automated KICD document retrieval, durable original-document storage, PDF/DOCX extraction, OCR, parser orchestration, reviewer assignment, approval/publishing controls and a complete verified topic/outcome dataset. The current importer accepts already-extracted structured JSON; it is not a PDF extractor. Do not mark a stage or subject complete until its official designs have been inventoried, extracted, reviewed and rights-checked.
+Automated KICD document retrieval, durable original-document storage, PDF/DOCX extraction, OCR, parser orchestration, reviewer assignment, approval/publishing controls and a complete verified topic/outcome dataset. The current importer accepts already-extracted structured JSON; it is not a PDF extractor. Learner-facing API routes return learning experiences and rubrics only after both the record and its parent topic have been approved/published. Do not mark a stage or subject complete until its official designs have been inventoried, extracted, reviewed and rights-checked.
