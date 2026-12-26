@@ -52,7 +52,7 @@ Every topic must refer to an existing level/subject offering in the source's fra
 npm run curriculum:import-json -- <source-id> <original-source-file> <parsed-records.json> <source-version> <parser-version>
 ```
 
-The command applies pending migrations, computes SHA-256 from the original source bytes, validates the manifest and stages records in one database transaction.
+The command applies pending migrations, computes SHA-256 from the original source bytes, validates the manifest and stages records in one database transaction. File paths are resolved from the API workspace working directory; absolute paths avoid ambiguity.
 
 ## Safeguards
 
