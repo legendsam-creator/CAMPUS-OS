@@ -10,7 +10,7 @@ import {
 const seniorCatalogue = 'https://kicd.ac.ke/cbc-materials/curriculum-designs/senior-school-designs/';
 
 test('extracts current KICD Senior School Google Drive curriculum links', () => {
-  const html = '<a href="https://drive.google.com/file/d/1AviationGrade10/view?usp=sharing">Grade 10 Aviation</a>' +
+  const html = '<a href="https://drive.google.com/file/d/1KnaB7YU8F0Tgd483lA0PY31dluH6GzSp/view?usp=sharing">Grade 10 Aviation</a>' +
     '<a href="https://drive.google.com/file/d/1GeoGrade10/view">Grade 10 Geography</a>' +
     '<a href="https://kicd.ac.ke/wp-content/uploads/2026/12/Grade-10-Example.pdf">Grade 10 Example PDF</a>';
   const found = extractKicdDocumentLinks(html, seniorCatalogue);
@@ -20,7 +20,7 @@ test('extracts current KICD Senior School Google Drive curriculum links', () => 
     'Grade 10 Geography',
     'Grade 10 Example PDF'
   ]);
-  assert.equal(found[0].url, 'https://drive.google.com/uc?export=download&id=1AviationGrade10');
+  assert.equal(found[0].url, 'https://drive.google.com/uc?export=download&id=1KnaB7YU8F0Tgd483lA0PY31dluH6GzSp');
   assert.equal(found[1].url, 'https://drive.google.com/uc?export=download&id=1GeoGrade10');
   assert.equal(found[2].url, 'https://kicd.ac.ke/wp-content/uploads/2026/12/Grade-10-Example.pdf');
 });
