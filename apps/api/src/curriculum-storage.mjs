@@ -17,7 +17,7 @@ export function reconstructPdfPageText(items) {
 
   if (!positioned.length) return '';
   if (positioned.some((item) => item.x === null || item.y === null)) {
-    return positioned.map((item) => item.text).join(' ').replace(/[ \\t]+/g, ' ').trim();
+    return positioned.map((item) => item.text).join(' ').replace(/[ \t]+/g, ' ').trim();
   }
 
   positioned.sort((a, b) => b.y - a.y || a.x - b.x || a.index - b.index);
@@ -39,14 +39,14 @@ export function reconstructPdfPageText(items) {
       let previousRight = null;
       for (const item of line.items) {
         const gap = previousRight === null ? 0 : item.x - previousRight;
-        if (output && gap > 24) output += '\\t';
-        else if (output && gap > 2.5 && !/\\s$/.test(output)) output += ' ';
+        if (output && gap > 24) output += '\t';
+        else if (output && gap > 2.5 && !/\s$/.test(output)) output += ' ';
         output += item.text;
         previousRight = item.x + item.width;
       }
       return output.trimEnd();
     })
     .filter(Boolean)
-    .join('\\n')
+    .join('\n')
     .trim();
 }
