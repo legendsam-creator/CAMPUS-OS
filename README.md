@@ -8,7 +8,7 @@ CampusOS is **school-local-first** (ADR-010). Each school can run the API and st
 
 An optional cloud control plane may later support software distribution and central fleet administration. It is not required for lessons, assignments or local synchronisation and is not implemented in this slice. Managed PostgreSQL and hosted CI may be used for development/testing only; they are not runtime dependencies. The application uses standard PostgreSQL to avoid provider lock-in. Custom hardware and a custom OS are deferred.
 
-See docs/ADR-010-school-local-first.md.
+See docs/ADR-010-school-local-first.md and docs/FULL-SOFTWARE-ROADMAP.md for the accepted architecture and full delivery scope.
 
 ## Implemented
 
@@ -22,7 +22,7 @@ See docs/ADR-010-school-local-first.md.
 
 ## Not yet implemented
 
-Full Kenyan curriculum atlas and content library; teacher authoring and administration workspaces; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database-level tenant isolation; optional cloud control plane; public deployment; real-device offline verification.
+Full Kenyan curriculum atlas and content library; teacher authoring and administration workspaces; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
 
 This is a development foundation. Use fictional data only.
 
