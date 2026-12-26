@@ -11,7 +11,7 @@ export async function applyMigrations(pool) {
   `);
 
   const files = (await fs.readdir(migrationsDirectory))
-    .filter((name) => /^\\d+[^/]*\\.sql$/.test(name))
+    .filter((name) => /^\d+[^/]*\.sql$/.test(name))
     .sort();
 
   for (const version of files) {
