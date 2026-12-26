@@ -27,7 +27,7 @@ test('reconstructs PDF text in reading order and preserves separated columns', (
     { str: 'Row A', transform: [1, 0, 0, 1, 20, 680], width: 32 },
     { str: 'Value A', transform: [1, 0, 0, 1, 220, 680], width: 42 }
   ];
-  assert.equal(reconstructPdfPageText(items), 'Heading\\tSecond\\nRow A\\tValue A');
+  assert.equal(reconstructPdfPageText(items), 'Heading\tSecond\nRow A\tValue A');
 });
 
 test('falls back safely when PDF text items have no coordinates', () => {
