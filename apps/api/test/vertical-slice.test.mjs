@@ -118,6 +118,40 @@ if (!enabled) {
     assert.equal(assignments.json().assignments.length > 0, true);
   });
 
+
+  test('learners can browse the draft Kenyan secondary curriculum catalogue', async () => {
+    const frameworks = await app.inject({ method: 'GET', url: '/api/v1/curriculum/frameworks',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(frameworks.statusCode, 200);
+    const framework = frameworks.json().frameworks.find((item) => item.code === 'KE-844-SECONDARY');
+    assert.ok(framework);
+    assert.equal(framework.status, 'draft');
+
+    const [levels, subjects] = await Promise.all([
+      app.inject({ method: 'GET', url: `/api/v1/curriculum/levels?frameworkId=${framework.id}`,
+        headers: { authorization: `Bearer ${studentToken}` } }),
+      app.inject({ method: 'GET', url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}`,
+        headers: { authorization: `Bearer ${studentToken}` } })
+    ]);
+    assert.equal(levels.statusCode, 200);
+    assert.equal(subjects.statusCode, 200);
+    const formOne = levels.json().levels.find((item) => item.code === 'FORM-1');
+    const geography = subjects.json().subjects.find((item) => item.code === 'GEO');
+    assert.ok(formOne);
+    assert.ok(geography);
+
+    const topics = await app.inject({ method: 'GET',
+      url: `/api/v1/curriculum/topics?levelId=${formOne.id}&subjectId=${geography.id}`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(topics.statusCode, 200);
+    assert.ok(topics.json().topics.some((item) => item.title === 'Map work and field skills'));
+    const outcome = await app.inject({ method: 'GET',
+      url: `/api/v1/curriculum/topics/${topics.json().topics[0].id}/outcomes`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(outcome.statusCode, 200);
+    assert.ok(outcome.json().outcomes.length > 0);
+  });
+
   test('student note can sync to the server', async () => {
     const response = await app.inject({ method: 'POST', url: '/api/v1/student/notes', headers: { authorization: `Bearer ${studentToken}` },
       payload: { clientNoteId: '60000000-0000-4000-8000-000000000098', title: 'Offline notes test', content: 'Saved locally, then synchronised.' }});
