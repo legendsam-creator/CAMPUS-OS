@@ -222,6 +222,31 @@ if (!enabled) {
     assert.ok(juniorCodes.includes('INTEGRATED_SCIENCE'));
     assert.ok(juniorCodes.includes('PRE_TECHNICAL_STUDIES'));
     assert.ok(juniorCodes.includes('SOCIAL_STUDIES'));
+    const gradeNine = await pool.query("SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-9'", [framework.id]);
+    const gradeNineOfferings = await app.inject({
+      method: 'GET', url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${gradeNine.rows[0].id}`, headers
+    });
+    const gradeNineCodes = gradeNineOfferings.json().subjects.map((item) => item.code);
+    assert.ok(gradeNineCodes.includes('HRE'));
+    assert.ok(gradeNineCodes.includes('IRE'));
+    assert.equal(gradeNineCodes.includes('CRE'), false);
+
+    const grade10 = await pool.query("SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-10'", [framework.id]);
+    const seniorOfferings = await app.inject({
+      method: 'GET', url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${grade10.rows[0].id}`, headers
+    });
+    const seniorSubjects = seniorOfferings.json().subjects;
+    const seniorCodes = seniorSubjects.map((item) => item.code);
+    for (const code of ['COMMUNITY_SERVICE_LEARNING', 'CORE_MATHEMATICS', 'ESSENTIAL_MATHEMATICS', 'AVIATION', 'GEOGRAPHY', 'FINE_ARTS']) {
+      assert.ok(seniorCodes.includes(code), `Grade 10 catalogue is missing ${code}`);
+    }
+    assert.ok(seniorSubjects.find((item) => item.code === 'AVIATION').pathways.includes('STEM'));
+    assert.ok(seniorSubjects.find((item) => item.code === 'FINE_ARTS').pathways.includes('ARTS_SPORTS_SCIENCE'));
+    const verifiedCount = await pool.query(
+      "SELECT count(*)::int AS count FROM curriculum_level_subjects WHERE level_id = $1 AND catalogue_status = 'verified'",
+      [grade10.rows[0].id]
+    );
+    assert.ok(verifiedCount.rows[0].count >= 35);
   });
 
   test('curriculum imports stage source-linked drafts and never overwrite reviewed records', async () => {
