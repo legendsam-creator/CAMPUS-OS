@@ -603,6 +603,47 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   });
 
 
+
+  app.get(`${apiPrefix}/teacher/timetable`, {
+    preHandler: [authenticate, teacherOnly]
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT t.id, c.name AS "className", a.subject_name AS "subjectName",
+              t.weekday, t.period_number AS "periodNumber",
+              to_char(t.starts_at, 'HH24:MI') AS "startsAt",
+              to_char(t.ends_at, 'HH24:MI') AS "endsAt", t.room
+       FROM timetable_entries t
+       JOIN teacher_subject_assignments a ON a.id = t.assignment_id AND a.school_id = t.school_id
+       JOIN classes c ON c.id = t.class_id AND c.school_id = t.school_id
+       JOIN school_terms term ON term.id = t.term_id AND term.school_id = t.school_id
+       WHERE t.school_id = $1 AND t.teacher_id = $2 AND term.status = 'active'
+         AND CURRENT_DATE BETWEEN term.start_date AND term.end_date
+       ORDER BY t.weekday, t.period_number`,
+      [request.user.schoolId, request.user.sub]
+    );
+    return { entries: result.rows };
+  });
+
+  app.get(`${apiPrefix}/student/timetable`, {
+    preHandler: [authenticate, studentOnly]
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT t.id, a.subject_name AS "subjectName", u.display_name AS "teacherName",
+              t.weekday, t.period_number AS "periodNumber",
+              to_char(t.starts_at, 'HH24:MI') AS "startsAt",
+              to_char(t.ends_at, 'HH24:MI') AS "endsAt", t.room
+       FROM timetable_entries t
+       JOIN teacher_subject_assignments a ON a.id = t.assignment_id AND a.school_id = t.school_id
+       JOIN users u ON u.id = t.teacher_id AND u.school_id = t.school_id
+       JOIN school_terms term ON term.id = t.term_id AND term.school_id = t.school_id
+       WHERE t.school_id = $1 AND t.class_id = $2 AND term.status = 'active'
+         AND CURRENT_DATE BETWEEN term.start_date AND term.end_date
+       ORDER BY t.weekday, t.period_number`,
+      [request.user.schoolId, request.user.classId]
+    );
+    return { entries: result.rows };
+  });
+
   app.get(`${apiPrefix}/curriculum/topics/:topicId/learning-experiences`, {
     preHandler: [authenticate],
     schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
