@@ -32,34 +32,34 @@ jobs:
       - run:
           name: Wait for PostgreSQL to accept SQL queries
           command: |
-            node --input-type=module <<'NODE'
-            import pg from 'pg';
+            node --input-type=module -e '
+              import pg from "pg";
 
-            const deadline = Date.now() + 90000;
-            let connected = false;
+              const deadline = Date.now() + 90000;
+              let connected = false;
 
-            while (Date.now() < deadline) {
-              const client = new pg.Client({
-                connectionString: process.env.DATABASE_URL,
-                connectionTimeoutMillis: 3000
-              });
+              while (Date.now() < deadline) {
+                const client = new pg.Client({
+                  connectionString: process.env.DATABASE_URL,
+                  connectionTimeoutMillis: 3000
+                });
 
-              try {
-                await client.connect();
-                await client.query('SELECT 1');
-                connected = true;
-                await client.end();
-                break;
-              } catch {
-                try { await client.end(); } catch {}
-                await new Promise((resolve) => setTimeout(resolve, 1500));
+                try {
+                  await client.connect();
+                  await client.query("SELECT 1");
+                  connected = true;
+                  await client.end();
+                  break;
+                } catch {
+                  try { await client.end(); } catch {}
+                  await new Promise((resolve) => setTimeout(resolve, 1500));
+                }
               }
-            }
 
-            if (!connected) {
-              throw new Error('PostgreSQL did not become query-ready within 90 seconds.');
-            }
-            NODE
+              if (!connected) {
+                throw new Error("PostgreSQL did not become query-ready within 90 seconds.");
+              }
+            '
       - run:
           name: Run API integration and tenant-isolation tests
           command: npm run test:api
