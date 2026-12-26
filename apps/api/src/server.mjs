@@ -40,7 +40,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   if (!jwtSecret || jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
   if (!receiptSigningSecret || receiptSigningSecret.length < 32) throw new Error('RECEIPT_SIGNING_SECRET must be at least 32 characters.');
 
-  const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
+  const app = Fastify({ logger, bodyLimit: 1024 * 1024 });
   await app.register(cors, { origin: webOrigin.split(',').map((v) => v.trim()), methods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'] });
   await app.register(jwt, { secret: jwtSecret, sign: { expiresIn: '2h' } });
 
