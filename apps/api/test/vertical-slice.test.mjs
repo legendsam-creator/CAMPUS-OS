@@ -277,7 +277,9 @@ if (!enabled) {
     const staged = await stageCurriculumImport(pool, payload);
     assert.equal(staged.status, 'needs_review');
     assert.equal(staged.recordCounts.topicsInserted, 1);
-    assert.equal(staged.recordCounts.outcomesInserted, 1);\n    assert.equal(staged.recordCounts.learningExperiencesInserted, 1);\n    assert.equal(staged.recordCounts.assessmentRubricsInserted, 1);
+    assert.equal(staged.recordCounts.outcomesInserted, 1);
+    assert.equal(staged.recordCounts.learningExperiencesInserted, 1);
+    assert.equal(staged.recordCounts.assessmentRubricsInserted, 1);
     const imported = await pool.query(
       'SELECT id, status, source_id, source_locator, import_batch_id FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND code = $3',
       [level.rows[0].id, subject.rows[0].id, topicCode]
