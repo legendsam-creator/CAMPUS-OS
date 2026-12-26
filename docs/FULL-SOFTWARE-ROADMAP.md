@@ -88,7 +88,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 - Staff and learner lifecycle, recovery and session controls.
 - School-scoped academic-year and term management, including active-period constraints, term date validation, overlap prevention and audit events. Timetable and staff allocation remain separate work. Teacher attendance APIs now provide the first attendance workflow foundation.
 - Audit and school configuration.
-- Teacher attendance entry and learner attendance history, constrained to the teacher's assigned class and the authenticated learner.
+- Daily teacher attendance registers with full active-roster validation, correction by re-saving a dated register, transactional audit events and learner attendance history. See docs/ATTENDANCE-WORKFLOW.md.
 
 ### P2 — Complete teaching and learning workflows
 - Teacher authoring and publishing workspace.
@@ -99,7 +99,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 ### P3 — Kenyan curriculum and content
 - Versioned CBC/CBE structure from Early Years through Senior School, including the three Senior School pathways and grade-level learning-area mappings.
 - Maintain an attributed, stage-specific KICD source registry, SHA-256-identified and deduplicated import batches, parser/version metadata, warnings and source locators on ingested topics/outcomes. A structured import service stages records as drafts and never overwrites existing reviewed material.
-- Build the controlled document retrieval, parsing, human-review and approval workflow for official KICD strands, sub-strands, specific learning outcomes, suggested learning experiences and assessment rubrics; publish only after review and rights checks.
+- Build the controlled document retrieval, parsing, human-review and approval workflow for official KICD strands, sub-strands, specific learning outcomes, suggested learning experiences and assessment rubrics; publish only after review and rights checks. The extraction contract and rights gates are specified in docs/CBC-CBE-EXTRACTION-PIPELINE.md; retrieval, PDF/DOCX extraction, OCR and approval tooling remain unimplemented.
 - Original, reviewed content for each approved subject/level.
 - Content metadata, attribution/licensing and release workflow.
 - Search, download packs and offline availability.
@@ -111,7 +111,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 - Safe execution boundaries and accessible alternatives.
 
 ### P5 — School operations and reporting
-- Timetable periods, teacher/subject allocation and school reports. A first attendance API slice now supports teacher recording, class-roster validation, per-learner history and school-scoped database constraints.
+- Teacher-to-class-subject allocation and term-scoped timetable periods are now implemented as a first management slice, with school-scoped ownership and database constraints against class and teacher double-booking. Attendance also has a daily register UI, full-roster API validation and learner history. See docs/TIMETABLE-AND-TEACHER-ALLOCATION.md and docs/ATTENDANCE-WORKFLOW.md. Automated timetable generation, bell schedules, rooms/equipment, qualification checks, substitutions and reporting remain outstanding.
 - Exports and operational dashboards.
 - Optional control-plane integration without moving core learner data off school infrastructure.
 
