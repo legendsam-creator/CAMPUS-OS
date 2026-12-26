@@ -1,9 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { join, resolve, extname } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile as execFileCallback } from 'node:child_process';
-import pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import mammoth from 'mammoth';
 import { createPool } from '../src/db.mjs';
 import { applyMigrations } from '../src/migrations.mjs';
@@ -15,7 +15,7 @@ const parserName = 'CampusOS curriculum extractor';
 const parserVersion = '1.0.0';
 
 async function extractPdf(bytes) {
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, disableFontFace: true, isEvalSupported: false });
+  const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, disableFontFace: true, isEvalSupported: false });
   const pdf = await task.promise;
   if (pdf.numPages > 300) throw new Error('PDF exceeds the 300-page extraction safety limit.');
   const pages = [];
