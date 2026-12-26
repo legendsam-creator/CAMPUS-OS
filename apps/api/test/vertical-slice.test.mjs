@@ -1,11 +1,11 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { createPool } from '../src/db.mjs';
 import { IDS, seedDemoData } from '../src/seed.mjs';
 import { buildApp } from '../src/server.mjs';
+import { applyMigrations } from '../src/migrations.mjs';
 
 const enabled = Boolean(process.env.DATABASE_URL);
 let pool;
@@ -33,8 +33,7 @@ if (!enabled) {
 } else {
   before(async () => {
     pool = createPool();
-    const sql = await fs.readFile(new URL('../migrations/001_initial.sql', import.meta.url), 'utf8');
-    await pool.query(sql);
+    await applyMigrations(pool);
     await seedDemoData(pool);
 
     const [secondStudentHash, secondTeacherHash] = await Promise.all([
@@ -153,6 +152,63 @@ if (!enabled) {
       headers: { authorization: `Bearer ${studentToken}` }, payload: { score: 100, feedback: 'unauthorised' }});
     assert.equal(inbox.statusCode, 403);
     assert.equal(mark.statusCode, 403);
+  });
+
+
+  test('database constraints reject cross-school relationships', async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
+         VALUES ($1, $2, $3, 'Invalid Cross-School User', $4, 'test-hash', 'student')`,
+        [randomUUID(), IDS.school, secondTenant.classId, `invalid-user-${randomUUID()}@test.invalid`]
+      ),
+      (error) => error.code === '23503'
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO resources (id, school_id, class_id, title, subject, content)
+         VALUES ($1, $2, $3, 'Invalid Resource', 'Science', 'Cross-school class reference')`,
+        [randomUUID(), IDS.school, secondTenant.classId]
+      ),
+      (error) => error.code === '23503'
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO assignments (id, school_id, class_id, title, instructions, status, created_by)
+         VALUES ($1, $2, $3, 'Invalid Assignment', 'Cross-school creator reference', 'draft', $4)`,
+        [randomUUID(), IDS.school, IDS.class, secondTenant.teacherId]
+      ),
+      (error) => error.code === '23503'
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO notes (school_id, student_id, client_note_id, title, content)
+         VALUES ($1, $2, $3, 'Invalid Note', 'Cross-school student reference')`,
+        [IDS.school, secondTenant.studentId, randomUUID()]
+      ),
+      (error) => error.code === '23503'
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO submissions (school_id, assignment_id, student_id, client_submission_id, content, content_sha256, submitted_at)
+         VALUES ($1, $2, $3, $4, 'Invalid cross-school submission', repeat('a', 64), now())`,
+        [IDS.school, secondTenant.assignmentId, IDS.student, randomUUID()]
+      ),
+      (error) => error.code === '23503'
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO audit_events (school_id, actor_id, event_type, entity_type)
+         VALUES ($1, $2, 'test.invalid', 'user')`,
+        [IDS.school, secondTenant.teacherId]
+      ),
+      (error) => error.code === '23503'
+    );
   });
 
   test('school boundaries isolate resources, assignments, notes, submissions and marking', async () => {
