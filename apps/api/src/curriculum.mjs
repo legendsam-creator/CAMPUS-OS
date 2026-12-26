@@ -53,7 +53,7 @@ const subjectDefinitions = [
   { code: 'IRE', name: 'Islamic Religious Education', category: 'religious_education', stages: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
 
   // Lower Primary: Grade 1–3.
-  { code: 'ENGLISH', name: 'English', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school', 'senior-school'] },
+  { code: 'ENGLISH', name: 'English', category: 'core', stages: ['lower-primary', 'upper-primary', 'junior-school', 'senior-school'] },
   { code: 'KISWAHILI', name: 'Kiswahili', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school'] },
   { code: 'MATHEMATICS', name: 'Mathematics', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school'] },
   { code: 'CREATIVE_ACTIVITIES', name: 'Creative Activities', category: 'learning_area', stages: ['lower-primary', 'upper-primary'] },
