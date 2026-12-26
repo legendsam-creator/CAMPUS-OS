@@ -667,6 +667,11 @@ if (!enabled) {
     const conflict = await app.inject({ method: 'POST', url: '/api/v1/admin/timetable',
       headers: { authorization: `Bearer ${adminToken}` }, payload: entryPayload });
     assert.equal(conflict.statusCode, 409);
+    const overlappingTime = await app.inject({ method: 'POST', url: '/api/v1/admin/timetable',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { ...entryPayload, periodNumber: 2, startsAt: '08:30', endsAt: '09:10' } });
+    assert.equal(overlappingTime.statusCode, 409);
+    assert.equal(overlappingTime.json().error.code, 'TIMETABLE_TIME_OVERLAP');
 
     const otherSchoolRead = await app.inject({ method: 'GET', url: `/api/v1/admin/timetable?termId=${term.json().term.id}`,
       headers: { authorization: `Bearer ${secondAdminToken}` } });
