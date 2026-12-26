@@ -429,6 +429,7 @@ function AdminWorkspace({ token }: { token: string }) {
   const [reviewBatches, setReviewBatches] = useState<CurriculumReviewBatch[]>([]);
   const [curriculumPreview, setCurriculumPreview] = useState<{ documentId: string; title: string; text: string; truncated: boolean } | null>(null);
   const [reviewBusyId, setReviewBusyId] = useState('');
+  const [curriculumReviewNotes, setCurriculumReviewNotes] = useState('');
   const [rightsSourceId, setRightsSourceId] = useState('');
   const [rightsEvidenceUrl, setRightsEvidenceUrl] = useState('');
   const [rightsNotes, setRightsNotes] = useState('');
@@ -521,10 +522,11 @@ function AdminWorkspace({ token }: { token: string }) {
     catch (e) { setError(e instanceof Error ? e.message : 'Could not load extracted curriculum text.'); }
   };
   const submitCurriculumReview = async (kind: 'document' | 'batch', id: string, decision: 'approved' | 'rejected' | 'changes_requested') => {
+    if (curriculumReviewNotes.trim().length < 10) { setError('Enter review notes of at least 10 characters so the decision is auditable.'); return; }
     setReviewBusyId(id); setError(''); setMessage('');
     try {
       const route = kind === 'document' ? `/admin/curriculum/documents/${id}/review` : `/admin/curriculum/import-batches/${id}/review`;
-      await api(route, token, { method: 'POST', body: JSON.stringify({ decision, notes: '' }) });
+      await api(route, token, { method: 'POST', body: JSON.stringify({ decision, notes: curriculumReviewNotes.trim() }) });
       setMessage(kind === 'document' ? `Document review: ${decision}.` : `Import batch review: ${decision}.`);
       const updated = await api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token);
       setReviewDocuments(updated.documents); setReviewBatches(updated.batches);
@@ -765,8 +767,9 @@ function AdminWorkspace({ token }: { token: string }) {
           <button className="button button-quiet" disabled={!rightsSourceId || reviewBusyId === rightsSourceId} onClick={() => submitSourceRights("public_metadata_only")}>Metadata only</button>
         </div>
       </div>
+      <label>Document and batch review notes<textarea rows={3} value={curriculumReviewNotes} onChange={(e) => setCurriculumReviewNotes(e.target.value)} placeholder="Record what was checked, corrections needed or why the item was rejected." /></label>
       <h3 className="admin-subheading">Acquired documents</h3>
-      {reviewDocuments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.levelName ?? 'Grade not mapped'} · {item.subjectName ?? 'Subject not mapped'} · {item.rightsStatus} · {item.extractionStatus}</small></div><div className="attendance-controls"><button className="button button-quiet" onClick={() => loadCurriculumPreview(item.id)}>Preview text</button><button className="button button-quiet" disabled={reviewBusyId === item.id || item.extractionStatus !== 'extracted'} onClick={() => submitCurriculumReview('document', item.id, 'approved')}>Approve document</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('document', item.id, 'changes_requested')}>Request changes</button></div></div>)}
+      {reviewDocuments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.levelName ?? 'Grade not mapped'} · {item.subjectName ?? 'Subject not mapped'} · {item.rightsStatus} · {item.extractionStatus}</small></div><div className="attendance-controls"><button className="button button-quiet" onClick={() => loadCurriculumPreview(item.id)}>Preview text</button><button className="button button-quiet" disabled={reviewBusyId === item.id || item.extractionStatus !== 'extracted'} onClick={() => submitCurriculumReview('document', item.id, 'approved')}>Approve document</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('document', item.id, 'changes_requested')}>Request changes</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('document', item.id, 'rejected')}>Reject document</button></div></div>)}
       {!reviewDocuments.length && <p className="muted tiny">No acquired documents are waiting for review.</p>}
       {curriculumPreview && <div className="panel"><div className="section-heading"><h3>{curriculumPreview.title}</h3><button className="text-button" onClick={() => setCurriculumPreview(null)}>Close preview</button></div><pre className="curriculum-preview">{curriculumPreview.text}</pre>{curriculumPreview.truncated && <p className="muted tiny">Preview truncated. Review the full extracted text on the controlled school server.</p>}</div>}
       <h3 className="admin-subheading">Structured import batches</h3>
