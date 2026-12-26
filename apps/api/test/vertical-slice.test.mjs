@@ -184,19 +184,38 @@ if (!enabled) {
       [framework.rows[0].id]
     );
     const topicId = randomUUID();
+    const pathway = await pool.query(
+      "SELECT id FROM curriculum_pathways WHERE framework_id = $1 AND code = 'SOCIAL_SCIENCES'",
+      [framework.rows[0].id]
+    );
+    const mapping = await pool.query(
+      'SELECT level_id, subject_id FROM curriculum_level_subjects WHERE level_id = $1 AND subject_id = $2',
+      [grade10.rows[0].id, geography.rows[0].id]
+    );
+    assert.equal(mapping.rowCount, 1);
     await pool.query(
       `INSERT INTO curriculum_topics (id, framework_id, level_id, subject_id, code, title, description, sequence, status)
        VALUES ($1, $2, $3, $4, 'TEST-REVIEWED', 'Reviewed Geography topic', 'Reviewed test content.', 999, 'reviewed')`,
       [topicId, framework.rows[0].id, grade10.rows[0].id, geography.rows[0].id]
     );
+    await pool.query("UPDATE curriculum_subjects SET description = 'School-reviewed subject description' WHERE id = $1", [geography.rows[0].id]);
+    await pool.query("UPDATE curriculum_pathways SET description = 'School-reviewed pathway description' WHERE id = $1", [pathway.rows[0].id]);
+    await pool.query("UPDATE curriculum_level_subjects SET notes = 'School-reviewed offering note' WHERE level_id = $1 AND subject_id = $2",
+      [grade10.rows[0].id, geography.rows[0].id]);
     await seedCurriculum(pool);
-    const preserved = await pool.query(
-      'SELECT status, title FROM curriculum_topics WHERE id = $1',
-      [topicId]
+    const preserved = await pool.query('SELECT status, title FROM curriculum_topics WHERE id = $1', [topicId]);
+    const subjectPreserved = await pool.query('SELECT description FROM curriculum_subjects WHERE id = $1', [geography.rows[0].id]);
+    const pathwayPreserved = await pool.query('SELECT description FROM curriculum_pathways WHERE id = $1', [pathway.rows[0].id]);
+    const mappingPreserved = await pool.query(
+      'SELECT notes FROM curriculum_level_subjects WHERE level_id = $1 AND subject_id = $2',
+      [grade10.rows[0].id, geography.rows[0].id]
     );
     assert.equal(preserved.rowCount, 1);
     assert.equal(preserved.rows[0].status, 'reviewed');
     assert.equal(preserved.rows[0].title, 'Reviewed Geography topic');
+    assert.equal(subjectPreserved.rows[0].description, 'School-reviewed subject description');
+    assert.equal(pathwayPreserved.rows[0].description, 'School-reviewed pathway description');
+    assert.equal(mappingPreserved.rows[0].notes, 'School-reviewed offering note');
   });
 
   test('student note can sync to the server', async () => {
