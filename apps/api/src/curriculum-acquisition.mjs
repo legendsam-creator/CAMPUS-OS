@@ -39,7 +39,7 @@ export async function fetchWithSafeRedirects(value, fetchImpl = fetch) {
 
 export async function readLimitedResponse(response, maxBytes = 80 * 1024 * 1024) {
   const declared = Number(response.headers.get('content-length') || 0);
-  if (declared > maxBytes) throw new Error('Document exceeds the 80 MB acquisition limit.');
+  if (declared > maxBytes) throw new Error('Document exceeds the configured acquisition size limit.');
   if (!response.body) throw new Error('Document response has no body.');
   const reader = response.body.getReader();
   const chunks = [];
@@ -50,7 +50,7 @@ export async function readLimitedResponse(response, maxBytes = 80 * 1024 * 1024)
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new Error('Document exceeds the 80 MB acquisition limit.');
+      throw new Error('Document exceeds the configured acquisition size limit.');
     }
     chunks.push(Buffer.from(value));
   }
