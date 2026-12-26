@@ -81,7 +81,7 @@ if (!enabled) {
 
     app = await buildApp({ pool, jwtSecret: process.env.JWT_SECRET ?? 'test-jwt-secret-that-is-at-least-thirty-two-characters',
       receiptSigningSecret: process.env.RECEIPT_SIGNING_SECRET ?? 'test-receipt-secret-that-is-at-least-thirty-two-characters' });
-    const [studentLogin, teacherLogin, adminLogin, secondStudentLogin, secondTeacherLogin] = await Promise.all([
+    const [studentLogin, teacherLogin, adminLogin, secondStudentLogin, secondTeacherLogin, secondAdminLogin] = await Promise.all([
       app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
         email: process.env.DEMO_STUDENT_EMAIL ?? 'student@campusos.demo',
         password: process.env.DEMO_STUDENT_PASSWORD ?? 'CampusStudent-Demo-Only-2026!'
