@@ -263,6 +263,42 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
 
 
+  app.get(`${apiPrefix}/curriculum/sources`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', additionalProperties: false,
+      properties: {
+        frameworkId: { type: 'string', format: 'uuid' },
+        stage: { type: 'string', enum: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'] }
+      } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT s.id, s.framework_id AS "frameworkId", s.stage, s.publisher, s.title,
+              s.canonical_url AS "canonicalUrl", s.source_version AS "sourceVersion",
+              s.published_at AS "publishedAt", s.retrieved_at AS "retrievedAt",
+              s.checksum_sha256 AS "checksumSha256", s.license_status AS "licenseStatus",
+              s.attribution, s.status,
+              COALESCE(batches.items, '[]'::jsonb) AS "recentImportBatches"
+       FROM curriculum_sources s
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(jsonb_build_object(
+           'id', b.id, 'status', b.status, 'parserVersion', b.parser_version,
+           'recordCounts', b.record_counts, 'warnings', b.warnings,
+           'startedAt', b.started_at, 'completedAt', b.completed_at
+         ) ORDER BY b.created_at DESC) AS items
+         FROM (
+           SELECT * FROM curriculum_import_batches WHERE source_id = s.id
+           ORDER BY created_at DESC LIMIT 5
+         ) b
+       ) batches ON true
+       WHERE ($1::uuid IS NULL OR s.framework_id = $1)
+         AND ($2::text IS NULL OR s.stage = $2)
+       ORDER BY CASE s.stage WHEN 'early-years' THEN 1 WHEN 'lower-primary' THEN 2
+         WHEN 'upper-primary' THEN 3 WHEN 'junior-school' THEN 4 ELSE 5 END, s.title`,
+      [request.query.frameworkId ?? null, request.query.stage ?? null]
+    );
+    return { sources: result.rows };
+  });
+
   app.get(`${apiPrefix}/curriculum/frameworks`, { preHandler: [authenticate] }, async () => {
     const result = await pool.query(
       `SELECT id, code, name, jurisdiction, version, status
