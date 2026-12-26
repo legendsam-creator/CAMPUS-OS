@@ -72,12 +72,29 @@ export async function stageCurriculumImport(pool, {
     );
     if (!source.rowCount) throw new Error('Curriculum source was not found.');
 
-    await client.query(
+    const createdBatch = await client.query(
       `INSERT INTO curriculum_import_batches
          (id, source_id, source_sha256, parser_version, status, warnings)
-       VALUES ($1, $2, $3, $4, 'staged', $5::jsonb)`,
+       VALUES ($1, $2, $3, $4, 'staged', $5::jsonb)
+       ON CONFLICT (source_id, source_sha256, parser_version) DO NOTHING
+       RETURNING id`,
       [batchId, sourceId, sourceSha256, parserVersion, JSON.stringify(warnings)]
     );
+    if (!createdBatch.rowCount) {
+      const existing = await client.query(
+        `SELECT id, status, record_counts FROM curriculum_import_batches
+         WHERE source_id = $1 AND source_sha256 = $2 AND parser_version = $3`,
+        [sourceId, sourceSha256, parserVersion]
+      );
+      await client.query('COMMIT');
+      return {
+        batchId: existing.rows[0].id,
+        status: existing.rows[0].status,
+        recordCounts: existing.rows[0].record_counts,
+        warnings,
+        duplicate: true
+      };
+    }
 
     for (const topic of records) {
       const mapping = await client.query(
@@ -137,7 +154,7 @@ export async function stageCurriculumImport(pool, {
       [sourceVersion.trim(), sourceSha256, sourceId]
     );
     await client.query('COMMIT');
-    return { batchId, status: 'needs_review', recordCounts: counts, warnings };
+    return { batchId, status: 'needs_review', recordCounts: counts, warnings, duplicate: false };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
