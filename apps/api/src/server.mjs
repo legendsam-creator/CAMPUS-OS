@@ -415,6 +415,47 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     })), sessionId: result.rows[0]?.sessionId ?? null };
   });
 
+  app.patch(`${apiPrefix}/admin/classes/:classId/pathway`, {
+    preHandler: [authenticate, adminOnly],
+    schema: { params: { type: 'object', required: ['classId'], properties: { classId: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', required: ['pathwayId'], additionalProperties: false, properties: { pathwayId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] } } } }
+  }, async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query(`SELECT c.id, c.grade, c.curriculum_level_id AS "levelId", l.stage, l.framework_id AS "frameworkId"
+        FROM classes c LEFT JOIN curriculum_levels l ON l.id = c.curriculum_level_id
+        WHERE c.id = $1 AND c.school_id = $2 FOR UPDATE OF c`, [request.params.classId, request.user.schoolId]);
+      if (!found.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 404, 'Class was not found in this school.', 'CLASS_NOT_FOUND'); }
+      let schoolClass = found.rows[0];
+      if (!schoolClass.levelId) {
+        const level = await client.query(`SELECT l.id, l.stage, l.framework_id AS "frameworkId" FROM curriculum_levels l
+          JOIN curriculum_frameworks f ON f.id = l.framework_id WHERE f.code = 'KE-CBC-CBE' AND lower(trim(l.name)) = lower(trim($1))`, [schoolClass.grade]);
+        if (!level.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 400, 'This class grade is not mapped to a KICD level.', 'CLASS_GRADE_UNMAPPED'); }
+        schoolClass = { ...schoolClass, levelId: level.rows[0].id, stage: level.rows[0].stage, frameworkId: level.rows[0].frameworkId };
+        await client.query('UPDATE classes SET curriculum_level_id = $1 WHERE id = $2', [schoolClass.levelId, request.params.classId]);
+      }
+      const pathwayId = request.body.pathwayId;
+      if (pathwayId && schoolClass.stage !== 'senior-school') { await client.query('ROLLBACK'); return safeError(reply, 400, 'Only Senior School classes can have a pathway.', 'PATHWAY_NOT_ALLOWED'); }
+      if (pathwayId) {
+        const pathway = await client.query('SELECT id FROM curriculum_pathways WHERE id = $1 AND framework_id = $2', [pathwayId, schoolClass.frameworkId]);
+        if (!pathway.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 400, 'Select a valid KICD pathway.', 'INVALID_PATHWAY'); }
+      }
+      const conflicts = await client.query(`SELECT a.id FROM teacher_subject_assignments a
+        JOIN curriculum_level_subjects ls ON ls.level_id = a.level_id AND ls.subject_id = a.subject_id
+        JOIN curriculum_subjects s ON s.id = a.subject_id
+        LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = s.id
+        WHERE a.school_id = $1 AND a.class_id = $2 AND ls.offering_type IN ('core_choice', 'pathway_elective')
+          AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM curriculum_subject_pathways allowed WHERE allowed.subject_id = s.id AND allowed.pathway_id = $3))
+        LIMIT 1`, [request.user.schoolId, request.params.classId, pathwayId]);
+      if (conflicts.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 409, 'The new pathway conflicts with an existing teacher/subject allocation.', 'PATHWAY_ALLOCATION_CONFLICT'); }
+      await client.query('UPDATE classes SET curriculum_pathway_id = $1 WHERE id = $2 AND school_id = $3', [pathwayId, request.params.classId, request.user.schoolId]);
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub, type: 'class.pathway_updated', entityType: 'class', entityId: request.params.classId, details: { pathwayId } });
+      await client.query('COMMIT');
+      return { classId: request.params.classId, pathwayId };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
+  });
   app.get(`${apiPrefix}/admin/curriculum/pathways`, {
     preHandler: [authenticate, adminOnly]
   }, async () => {
