@@ -250,7 +250,7 @@ function ActiveTimetable({ token, role, online }: { token: string; role: 'teache
     let active = true;
     void api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token)
       .then((result) => { if (active) { setIsCurriculumReviewer(true); setReviewDocuments(result.documents); setReviewBatches(result.batches); } })
-      .catch((e) => { if (active) { setIsCurriculumReviewer(false); setReviewDocuments([]); setReviewBatches([]); if (!String(e?.message ?? '').includes('CURRICULUM_REVIEWER_REQUIRED')) setError(e instanceof Error ? e.message : 'Curriculum review queue unavailable.'); } });
+      .catch((e) => { if (active) { setIsCurriculumReviewer(false); setReviewDocuments([]); setReviewBatches([]); const message = String(e?.message ?? '').toLowerCase(); if (!message.includes('403') && !message.includes('forbidden') && !message.includes('curriculum_reviewer_required')) setError(e instanceof Error ? e.message : 'Curriculum review queue unavailable.'); } });
     return () => { active = false; };
   }, [token]);
   const days = ['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -497,11 +497,13 @@ function AdminWorkspace({ token }: { token: string }) {
       .then((result) => {
         if (!active) return;
         setSubjectOfferings(result.subjects);
-        setAllocationSubjectId((current) => result.subjects.some((item) => item.subjectId === current) ? current : result.subjects[0]?.subjectId ?? '');
+        const selectedClass = classes.find((item) => item.id === allocationClassId);
+        const eligible = result.subjects.filter((item) => !item.pathways.length || item.pathways.includes(selectedClass?.pathwayCode ?? ''));
+        setAllocationSubjectId((current) => eligible.some((item) => item.subjectId === current) ? current : eligible[0]?.subjectId ?? '');
       })
       .catch((e) => { if (active) { setSubjectOfferings([]); setAllocationSubjectId(''); setError(e instanceof Error ? e.message : 'Could not load KICD grade offerings.'); } });
     return () => { active = false; };
-  }, [allocationClassId, token]);
+  }, [allocationClassId, token, classes]);
   useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
