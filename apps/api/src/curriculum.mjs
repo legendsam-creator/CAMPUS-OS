@@ -11,94 +11,240 @@ function stableUuid(name) {
 }
 
 const framework = {
-  id: stableUuid('framework:KE-844-SECONDARY'),
-  code: 'KE-844-SECONDARY',
-  name: 'Kenya Secondary 8-4-4 Curriculum — Starter Map',
+  id: stableUuid('framework:KE-CBC-CBE'),
+  code: 'KE-CBC-CBE',
+  name: 'Kenya Competency-Based Curriculum (CBC/CBE)',
   jurisdiction: 'KE',
-  version: 'starter-map-v1',
-  status: 'draft'
+  version: 'KICD catalogue snapshot 2026-12-26',
+  status: 'active'
 };
 
-const levels = [
-  { code: 'FORM-1', name: 'Form 1' },
-  { code: 'FORM-2', name: 'Form 2' },
-  { code: 'FORM-3', name: 'Form 3' },
-  { code: 'FORM-4', name: 'Form 4' }
+const sourceUrls = {
+  earlyYears: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/',
+  lowerPrimary: 'https://kicd.ac.ke/cbc-materials/lower-primary/',
+  upperPrimary: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/upper-primary-designs/',
+  junior: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/',
+  senior: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/senior-school-designs/'
+};
+
+const levelDefinitions = [
+  { code: 'PP1', name: 'Pre-Primary 1', stage: 'early-years', description: 'Early Years Education · Pre-Primary' },
+  { code: 'PP2', name: 'Pre-Primary 2', stage: 'early-years', description: 'Early Years Education · Pre-Primary' },
+  ...[1, 2, 3].map((grade) => ({ code: `GRADE-${grade}`, name: `Grade ${grade}`, stage: 'lower-primary', description: 'Primary Education · Lower Primary' })),
+  ...[4, 5, 6].map((grade) => ({ code: `GRADE-${grade}`, name: `Grade ${grade}`, stage: 'upper-primary', description: 'Primary Education · Upper Primary' })),
+  ...[7, 8, 9].map((grade) => ({ code: `GRADE-${grade}`, name: `Grade ${grade}`, stage: 'junior-school', description: 'Junior School · Broad curriculum and pathway exploration' })),
+  ...[10, 11, 12].map((grade) => ({ code: `GRADE-${grade}`, name: `Grade ${grade}`, stage: 'senior-school', description: 'Senior School · Pathway-based specialisation' }))
 ];
 
-const subjects = [
-  { code: 'MAT', name: 'Mathematics', topics: ['Number and numeration', 'Algebraic expressions', 'Geometry and measurement', 'Data handling'] },
-  { code: 'ENG', name: 'English', topics: ['Listening and speaking', 'Reading comprehension', 'Grammar and language use', 'Writing and communication'] },
-  { code: 'KIS', name: 'Kiswahili', topics: ['Kusikiliza na kuzungumza', 'Kusoma na ufahamu', 'Sarufi na matumizi ya lugha', 'Kuandika na mawasiliano'] },
-  { code: 'BIO', name: 'Biology', topics: ['Introduction to Biology', 'Cell structure and organisation', 'Nutrition and transport', 'Ecology and the environment'] },
-  { code: 'CHE', name: 'Chemistry', topics: ['Introduction to Chemistry', 'Matter and particles', 'Elements and compounds', 'Chemical reactions'] },
-  { code: 'PHY', name: 'Physics', topics: ['Measurement', 'Forces and motion', 'Energy and work', 'Electricity and magnetism'] },
-  { code: 'GEO', name: 'Geography', topics: ['Map work and field skills', 'Weather and climate', 'Landforms and processes', 'People and the environment'] },
-  { code: 'HIS', name: 'History and Government', topics: ['Historical sources and evidence', 'Early communities and societies', 'Trade, migration and exchange', 'Governance and citizenship'] },
-  { code: 'CRE', name: 'Christian Religious Education', topics: ['Scripture and interpretation', 'Faith and moral choices', 'Community and responsibility', 'Religion in society'] },
-  { code: 'AGR', name: 'Agriculture', topics: ['Introduction to agriculture', 'Soil and water management', 'Crop production', 'Livestock production'] },
-  { code: 'BST', name: 'Business Studies', topics: ['Entrepreneurship', 'The business environment', 'Markets and trade', 'Financial literacy'] },
-  { code: 'ICT', name: 'Computer Studies', topics: ['Computer systems', 'Data and information', 'Digital citizenship', 'Programming fundamentals'] },
-  { code: 'AVT', name: 'Aviation Technology', topics: ['Introduction to flight', 'Principles of flight', 'Aircraft structures and systems', 'Aviation safety and operations'] },
-  { code: 'CNT', name: 'Construction Technology', topics: ['Technical drawing', 'Construction materials', 'Building structures', 'Site measurement and safety'] }
+const pathways = [
+  { code: 'STEM', name: 'Science, Technology, Engineering and Mathematics', description: 'Pure sciences, applied sciences and technical studies.' },
+  { code: 'SOCIAL_SCIENCES', name: 'Social Sciences', description: 'Languages, literature, humanities and business studies.' },
+  { code: 'ARTS_SPORTS_SCIENCE', name: 'Arts and Sports Science', description: 'Creative expression, performing arts, visual arts and sports.' }
 ];
+
+const subjectDefinitions = [
+  // Early Years: KICD learning areas.
+  { code: 'LANGUAGE_ACTIVITIES', name: 'Language Activities', category: 'learning_area', stages: ['early-years'] },
+  { code: 'MATHEMATICS_ACTIVITIES', name: 'Mathematics Activities', category: 'learning_area', stages: ['early-years'] },
+  { code: 'CREATIVE_ARTS', name: 'Creative Arts', category: 'learning_area', stages: ['early-years'] },
+  { code: 'ENVIRONMENTAL_ACTIVITIES', name: 'Environmental Activities', category: 'learning_area', stages: ['early-years', 'lower-primary'] },
+  { code: 'CRE', name: 'Christian Religious Education', category: 'religious_education', stages: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'HRE', name: 'Hindu Religious Education', category: 'religious_education', stages: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'IRE', name: 'Islamic Religious Education', category: 'religious_education', stages: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+
+  // Lower Primary: Grade 1–3.
+  { code: 'ENGLISH', name: 'English', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school', 'senior-school'] },
+  { code: 'KISWAHILI', name: 'Kiswahili', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school'] },
+  { code: 'MATHEMATICS', name: 'Mathematics', category: 'learning_area', stages: ['lower-primary', 'upper-primary', 'junior-school'] },
+  { code: 'CREATIVE_ACTIVITIES', name: 'Creative Activities', category: 'learning_area', stages: ['lower-primary', 'upper-primary'] },
+  { code: 'INDIGENOUS_LANGUAGE', name: 'Indigenous Language', category: 'optional', stages: ['lower-primary', 'upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+
+  // Upper Primary: Grade 4–6.
+  { code: 'AGRICULTURE_NUTRITION', name: 'Agriculture and Nutrition', category: 'learning_area', stages: ['upper-primary'] },
+  { code: 'SOCIAL_STUDIES', name: 'Social Studies', category: 'learning_area', stages: ['upper-primary', 'junior-school'] },
+  { code: 'SCIENCE_TECHNOLOGY', name: 'Science and Technology', category: 'learning_area', stages: ['upper-primary'] },
+  { code: 'ARABIC', name: 'Arabic', category: 'optional', stages: ['upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'FRENCH', name: 'French', category: 'optional', stages: ['upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'GERMAN', name: 'German', category: 'optional', stages: ['upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'MANDARIN', name: 'Mandarin Chinese', category: 'optional', stages: ['upper-primary', 'junior-school', 'senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+
+  // Junior School: Grade 7–9.
+  { code: 'INTEGRATED_SCIENCE', name: 'Integrated Science', category: 'learning_area', stages: ['junior-school'] },
+  { code: 'AGRICULTURE', name: 'Agriculture', category: 'learning_area', stages: ['junior-school', 'senior-school'], pathways: ['STEM'] },
+  { code: 'PRE_TECHNICAL_STUDIES', name: 'Pre-Technical Studies', category: 'learning_area', stages: ['junior-school'] },
+  { code: 'CREATIVE_ARTS_SPORTS', name: 'Creative Arts and Sports', category: 'learning_area', stages: ['junior-school'] },
+
+  // Senior School: four core learning areas (mathematics is a pathway-dependent choice).
+  { code: 'KISWAHILI_KSL', name: 'Kiswahili / Kenyan Sign Language (as applicable)', category: 'core', stages: ['senior-school'] },
+  { code: 'COMMUNITY_SERVICE_LEARNING', name: 'Community Service Learning (CSL)', category: 'core', stages: ['senior-school'] },
+  { code: 'CORE_MATHEMATICS', name: 'Core Mathematics', category: 'core_choice', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'ESSENTIAL_MATHEMATICS', name: 'Essential Mathematics', category: 'core_choice', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES', 'ARTS_SPORTS_SCIENCE'] },
+
+  // Senior School STEM: pure sciences, applied sciences and technical studies.
+  { code: 'BIOLOGY', name: 'Biology', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'CHEMISTRY', name: 'Chemistry', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'PHYSICS', name: 'Physics', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'GENERAL_SCIENCE', name: 'General Science', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'COMPUTER_STUDIES', name: 'Computer Studies', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'HOME_SCIENCE', name: 'Home Science', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'INFORMATION_COMMUNICATION_TECHNOLOGY', name: 'Information Communication Technology', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'AVIATION', name: 'Aviation', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'BUILDING_CONSTRUCTION', name: 'Building Construction', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'ELECTRICITY', name: 'Electricity', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'MARINE_FISHERIES_TECHNOLOGY', name: 'Marine and Fisheries Technology', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'MEDIA_TECHNOLOGY', name: 'Media Technology', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'METALWORK', name: 'Metalwork', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'POWER_MECHANICS', name: 'Power Mechanics', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+  { code: 'WOODWORK', name: 'Woodwork', category: 'pathway_elective', stages: ['senior-school'], pathways: ['STEM'] },
+
+  // Senior School Social Sciences.
+  { code: 'LITERATURE_ENGLISH', name: 'Literature in English', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'FASIHI_KISWAHILI', name: 'Fasihi ya Kiswahili', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'SIGN_LANGUAGE', name: 'Sign Language', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'BUSINESS_STUDIES', name: 'Business Studies', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'HISTORY_CITIZENSHIP', name: 'History and Citizenship', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+  { code: 'GEOGRAPHY', name: 'Geography', category: 'pathway_elective', stages: ['senior-school'], pathways: ['SOCIAL_SCIENCES'] },
+
+  // Senior School Arts and Sports Science.
+  { code: 'SPORTS_RECREATION', name: 'Sports and Recreation', category: 'pathway_elective', stages: ['senior-school'], pathways: ['ARTS_SPORTS_SCIENCE'] },
+  { code: 'PHYSICAL_EDUCATION', name: 'Physical Education', category: 'pathway_elective', stages: ['senior-school'], pathways: ['ARTS_SPORTS_SCIENCE'] },
+  { code: 'MUSIC_DANCE', name: 'Music and Dance', category: 'pathway_elective', stages: ['senior-school'], pathways: ['ARTS_SPORTS_SCIENCE'] },
+  { code: 'THEATRE_FILM', name: 'Theatre and Film', category: 'pathway_elective', stages: ['senior-school'], pathways: ['ARTS_SPORTS_SCIENCE'] },
+  { code: 'FINE_ARTS', name: 'Fine Arts', category: 'pathway_elective', stages: ['senior-school'], pathways: ['ARTS_SPORTS_SCIENCE'] }
+];
+
+function designUrl(stage) {
+  return ({
+    'early-years': sourceUrls.earlyYears,
+    'lower-primary': sourceUrls.lowerPrimary,
+    'upper-primary': sourceUrls.upperPrimary,
+    'junior-school': sourceUrls.junior,
+    'senior-school': sourceUrls.senior
+  })[stage];
+}
+
+function offeringsForStage(stage) {
+  if (stage === 'early-years') {
+    return ['LANGUAGE_ACTIVITIES', 'MATHEMATICS_ACTIVITIES', 'CREATIVE_ARTS', 'ENVIRONMENTAL_ACTIVITIES', 'CRE', 'HRE', 'IRE'];
+  }
+  if (stage === 'lower-primary') {
+    return ['ENGLISH', 'KISWAHILI', 'MATHEMATICS', 'ENVIRONMENTAL_ACTIVITIES', 'CREATIVE_ACTIVITIES', 'CRE', 'HRE', 'IRE', 'INDIGENOUS_LANGUAGE'];
+  }
+  if (stage === 'upper-primary') {
+    return ['ENGLISH', 'KISWAHILI', 'MATHEMATICS', 'AGRICULTURE_NUTRITION', 'SOCIAL_STUDIES', 'CREATIVE_ACTIVITIES', 'SCIENCE_TECHNOLOGY', 'CRE', 'HRE', 'IRE', 'INDIGENOUS_LANGUAGE', 'ARABIC', 'FRENCH', 'GERMAN', 'MANDARIN'];
+  }
+  if (stage === 'junior-school') {
+    return ['ENGLISH', 'KISWAHILI', 'MATHEMATICS', 'INTEGRATED_SCIENCE', 'SOCIAL_STUDIES', 'AGRICULTURE', 'PRE_TECHNICAL_STUDIES', 'CREATIVE_ARTS_SPORTS', 'CRE', 'HRE', 'IRE', 'ARABIC', 'FRENCH', 'GERMAN', 'INDIGENOUS_LANGUAGE', 'MANDARIN'];
+  }
+  return subjectDefinitions.filter((subject) => subject.stages.includes('senior-school')).map((subject) => subject.code);
+}
+
+function offeringType(subject, stage) {
+  if (stage === 'senior-school') {
+    if (subject.category === 'core') return 'core';
+    if (subject.category === 'core_choice') return 'core_choice';
+    return 'pathway_elective';
+  }
+  if (subject.category === 'optional' || subject.category === 'religious_education') return 'optional';
+  return 'learning_area';
+}
 
 export async function seedCurriculum(pool) {
-  await pool.query(
-    `INSERT INTO curriculum_frameworks (id, code, name, jurisdiction, version, status)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, status = EXCLUDED.status`,
-    [framework.id, framework.code, framework.name, framework.jurisdiction, framework.version, framework.status]
-  );
-
-  const levelIds = new Map();
-  for (let index = 0; index < levels.length; index++) {
-    const level = levels[index];
-    const id = stableUuid(`level:${level.code}`);
-    levelIds.set(level.code, id);
-    await pool.query(
-      `INSERT INTO curriculum_levels (id, framework_id, code, name, sequence)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence`,
-      [id, framework.id, level.code, level.name, index + 1]
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO curriculum_frameworks (id, code, name, jurisdiction, version, status)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, status = EXCLUDED.status`,
+      [framework.id, framework.code, framework.name, framework.jurisdiction, framework.version, framework.status]
     );
-  }
 
-  const subjectIds = new Map();
-  for (let index = 0; index < subjects.length; index++) {
-    const subject = subjects[index];
-    const id = stableUuid(`subject:${subject.code}`);
-    subjectIds.set(subject.code, id);
-    await pool.query(
-      `INSERT INTO curriculum_subjects (id, framework_id, code, name, sequence)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, sequence = EXCLUDED.sequence`,
-      [id, framework.id, subject.code, subject.name, index + 1]
+    await client.query(
+      "UPDATE curriculum_frameworks SET status = 'retired' WHERE code = 'KE-844-SECONDARY' AND id <> $1",
+      [framework.id]
     );
-  }
+    await client.query(
+      "DELETE FROM curriculum_levels WHERE framework_id IN (SELECT id FROM curriculum_frameworks WHERE code = 'KE-844-SECONDARY')"
+    );
+    await client.query(
+      "DELETE FROM curriculum_subjects WHERE framework_id IN (SELECT id FROM curriculum_frameworks WHERE code = 'KE-844-SECONDARY')"
+    );
 
-  for (const level of levels) {
-    for (const subject of subjects) {
-      for (let index = 0; index < subject.topics.length; index++) {
-        const topicTitle = subject.topics[index];
-        const topicCode = `TOPIC-${String(index + 1).padStart(2, '0')}`;
-        const topicId = stableUuid(`topic:${level.code}:${subject.code}:${topicCode}`);
-        await pool.query(
-          `INSERT INTO curriculum_topics (id, framework_id, level_id, subject_id, code, title, description, sequence, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft')
-           ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description, sequence = EXCLUDED.sequence`,
-          [topicId, framework.id, levelIds.get(level.code), subjectIds.get(subject.code), topicCode, topicTitle,
-            `Starter outline for ${topicTitle.toLowerCase()}. Add reviewed, original lesson content and school-approved learning outcomes before publication.`, index + 1]
-        );
-        const outcomeId = stableUuid(`outcome:${level.code}:${subject.code}:${topicCode}:01`);
-        await pool.query(
-          `INSERT INTO curriculum_outcomes (id, topic_id, code, description, sequence)
-           VALUES ($1, $2, 'OUTCOME-01', $3, 1)
-           ON CONFLICT (id) DO UPDATE SET description = EXCLUDED.description`,
-          [outcomeId, topicId, `Describe key ideas and give an original example related to ${topicTitle.toLowerCase()}.`]
+    await client.query('DELETE FROM curriculum_level_subjects WHERE level_id IN (SELECT id FROM curriculum_levels WHERE framework_id = $1)', [framework.id]);
+    await client.query('DELETE FROM curriculum_subject_pathways WHERE subject_id IN (SELECT id FROM curriculum_subjects WHERE framework_id = $1)', [framework.id]);
+    await client.query('DELETE FROM curriculum_pathways WHERE framework_id = $1', [framework.id]);
+    await client.query('DELETE FROM curriculum_levels WHERE framework_id = $1', [framework.id]);
+    await client.query('DELETE FROM curriculum_subjects WHERE framework_id = $1', [framework.id]);
+
+    const pathwayIds = new Map();
+    for (let index = 0; index < pathways.length; index++) {
+      const pathway = pathways[index];
+      const id = stableUuid(`pathway:${pathway.code}`);
+      pathwayIds.set(pathway.code, id);
+      await client.query(
+        `INSERT INTO curriculum_pathways (id, framework_id, code, name, description, sequence)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, framework.id, pathway.code, pathway.name, pathway.description, index + 1]
+      );
+    }
+
+    const levelIds = new Map();
+    for (let index = 0; index < levelDefinitions.length; index++) {
+      const level = levelDefinitions[index];
+      const id = stableUuid(`level:${level.code}`);
+      levelIds.set(level.code, id);
+      await client.query(
+        `INSERT INTO curriculum_levels (id, framework_id, code, name, sequence, stage, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, framework.id, level.code, level.name, index + 1, level.stage, level.description]
+      );
+    }
+
+    const subjectByCode = new Map(subjectDefinitions.map((subject) => [subject.code, subject]));
+    const subjectIds = new Map();
+    for (let index = 0; index < subjectDefinitions.length; index++) {
+      const subject = subjectDefinitions[index];
+      const id = stableUuid(`subject:${subject.code}`);
+      subjectIds.set(subject.code, id);
+      await client.query(
+        `INSERT INTO curriculum_subjects (id, framework_id, code, name, sequence, category, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, framework.id, subject.code, subject.name, index + 1, subject.category,
+          'Learning area listed in the KICD curriculum catalogue. Follow the linked grade-level curriculum design for detailed strands, sub-strands and expected learning outcomes.']
+      );
+      for (const pathwayCode of subject.pathways ?? []) {
+        await client.query(
+          'INSERT INTO curriculum_subject_pathways (subject_id, pathway_id) VALUES ($1, $2)',
+          [id, pathwayIds.get(pathwayCode)]
         );
       }
     }
+
+    for (const level of levelDefinitions) {
+      const levelId = levelIds.get(level.code);
+      for (const code of offeringsForStage(level.stage)) {
+        const subject = subjectByCode.get(code);
+        const subjectId = subjectIds.get(code);
+        const note = level.stage === 'senior-school'
+          ? (subject.category === 'core' ? 'Compulsory core learning area.' :
+            subject.category === 'core_choice' ? 'Select the mathematics option appropriate to pathway and readiness.' :
+            'One of three learner-selected electives; normally at least two electives are selected from the chosen pathway.')
+          : (subject.category === 'optional' || subject.category === 'religious_education'
+            ? 'Availability and learner choice follow the applicable KICD grade-level design and school provision.'
+            : 'Refer to the linked KICD grade-level design for current learning outcomes and assessment guidance.');
+        await client.query(
+          `INSERT INTO curriculum_level_subjects (level_id, subject_id, offering_type, official_design_url, notes)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [levelId, subjectId, offeringType(subject, level.stage), designUrl(level.stage), note]
+        );
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
   }
 }
-

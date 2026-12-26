@@ -8,7 +8,7 @@ export interface LocalNote { clientNoteId: string; title: string; content: strin
 export interface PendingSubmission { clientSubmissionId: string; assignmentId: string; content: string; submittedAt: string; createdAt: string; }
 
 export interface CurriculumFramework { id: string; code: string; name: string; jurisdiction: string; version: string; status: string; }
-export interface CurriculumLevel { id: string; frameworkId: string; code: string; name: string; sequence: number; }
-export interface CurriculumSubject { id: string; frameworkId: string; code: string; name: string; sequence: number; }
+export interface CurriculumLevel { id: string; frameworkId: string; code: string; name: string; sequence: number; stage: string; description: string; }
+export interface CurriculumSubject { id: string; subjectId: string; levelId: string; frameworkId: string; code: string; name: string; category: string; description: string; offeringType: 'core' | 'core_choice' | 'learning_area' | 'optional' | 'pathway_elective'; officialDesignUrl: string; notes: string; pathways: string[]; }
 export interface CurriculumTopic { id: string; levelId: string; subjectId: string; code: string; title: string; description: string; sequence: number; status: string; }
 export interface CurriculumOutcome { id: string; topicId: string; code: string; description: string; sequence: number; }

@@ -19,12 +19,12 @@ See docs/ADR-010-school-local-first.md and docs/FULL-SOFTWARE-ROADMAP.md for the
 - Offline submission queue, idempotency protection and signed server receipts.
 - Teacher inbox, marking, class resource/assignment authoring and student feedback retrieval.
 - School administrator overview, class and account management with school-scoped APIs.
-- Draft Kenya 8-4-4 secondary curriculum starter map for Forms 1–4, with 14 subject areas, topic outlines and starter learning outcomes. This is a reviewable draft, not an approved syllabus.
+- Kenya CBC/CBE curriculum index covering PP1–PP2 and Grades 1–12, with grade-level learning areas, Senior School pathways and links to official KICD curriculum designs. The catalogue does not invent syllabus topics or learning outcomes.
 - Fictional Grade 10 demo seed and API integration-test source.
 
 ## Not yet implemented
 
-Reviewed full Kenyan curriculum atlas and original content library; complete school administration and teacher workflows; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
+Full reviewed Kenyan curriculum content ingestion and original learning library; complete school administration and teacher workflows; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
 
 This is a development foundation. Use fictional data only.
 
@@ -48,7 +48,7 @@ Sign in while connected to download class resources. Go offline, open cached res
 
 ## API routes
 
-POST /api/v1/auth/login; GET /api/v1/me; GET /api/v1/curriculum/frameworks; GET /api/v1/curriculum/levels; GET /api/v1/curriculum/subjects; GET /api/v1/curriculum/topics; GET /api/v1/curriculum/topics/:topicId/outcomes; GET /api/v1/student/resources; GET /api/v1/student/assignments; GET/POST /api/v1/student/notes; GET/POST /api/v1/student/submissions; GET/POST /api/v1/teacher/resources; GET/POST /api/v1/teacher/assignments; GET /api/v1/teacher/submissions; PATCH /api/v1/teacher/submissions/:submissionId/mark; GET /api/v1/admin/overview; GET/POST /api/v1/admin/classes; GET/POST /api/v1/admin/users.
+POST /api/v1/auth/login; GET /api/v1/me; GET /api/v1/curriculum/frameworks; GET /api/v1/curriculum/levels; GET /api/v1/curriculum/subjects (requires frameworkId and levelId); GET /api/v1/curriculum/topics; GET /api/v1/curriculum/topics/:topicId/outcomes; GET /api/v1/student/resources; GET /api/v1/student/assignments; GET/POST /api/v1/student/notes; GET/POST /api/v1/student/submissions; GET/POST /api/v1/teacher/resources; GET/POST /api/v1/teacher/assignments; GET /api/v1/teacher/submissions; PATCH /api/v1/teacher/submissions/:submissionId/mark; GET /api/v1/admin/overview; GET/POST /api/v1/admin/classes; GET/POST /api/v1/admin/users.
 
 ## Validation
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, login } from './api';
 import { getAll, putOne, removeOne } from './db';
 import { syncPending } from './sync';
-import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumOutcome, CurriculumSubject, CurriculumTopic, LocalNote, Resource, Submission, User } from './types';
+import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
 
 const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
 const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
@@ -67,16 +67,13 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
   const [levelId, setLevelId] = useState('');
   const [subjects, setSubjects] = useState<CurriculumSubject[]>([]);
-  const [subjectId, setSubjectId] = useState('');
-  const [topics, setTopics] = useState<CurriculumTopic[]>([]);
-  const [selectedTopic, setSelectedTopic] = useState<CurriculumTopic | null>(null);
-  const [outcomes, setOutcomes] = useState<CurriculumOutcome[]>([]);
+  const [selectedPathway, setSelectedPathway] = useState('all');
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const cached = await getAll(accountKey, 'curriculumFrameworks');
+      const cached = (await getAll(accountKey, 'curriculumFrameworks')).filter((item) => item.code === 'KE-CBC-CBE');
       if (active && cached.length) {
         setFrameworks(cached);
         setFrameworkId((current) => current && cached.some((item) => item.id === current) ? current : cached[0].id);
@@ -104,7 +101,8 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
       const cached = (await getAll(accountKey, 'curriculumLevels')).filter((item) => item.frameworkId === frameworkId);
       if (active && cached.length) {
         setLevels(cached);
-        setLevelId((current) => current && cached.some((item) => item.id === current) ? current : cached[0].id);
+        setLevelId((current) => current && cached.some((item) => item.id === current)
+          ? current : cached.find((item) => item.code === 'GRADE-10')?.id ?? cached[0].id);
       }
       if (!online) return;
       try {
@@ -112,7 +110,8 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
         await Promise.all(result.levels.map((item) => putOne(accountKey, 'curriculumLevels', item)));
         if (active) {
           setLevels(result.levels);
-          setLevelId((current) => current && result.levels.some((item) => item.id === current) ? current : result.levels[0]?.id ?? '');
+          setLevelId((current) => current && result.levels.some((item) => item.id === current)
+            ? current : result.levels.find((item) => item.code === 'GRADE-10')?.id ?? result.levels[0]?.id ?? '');
           setError('');
         }
       } catch (e) {
@@ -123,88 +122,80 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
   }, [frameworkId, token, accountKey, online]);
 
   useEffect(() => {
-    if (!frameworkId) { setSubjects([]); setSubjectId(''); return; }
+    if (!frameworkId || !levelId) { setSubjects([]); return; }
     let active = true;
+    setSelectedPathway('all');
     void (async () => {
-      const cached = (await getAll(accountKey, 'curriculumSubjects')).filter((item) => item.frameworkId === frameworkId);
-      if (active && cached.length) {
-        setSubjects(cached);
-        setSubjectId((current) => current && cached.some((item) => item.id === current) ? current : cached[0].id);
-      }
+      const cached = (await getAll(accountKey, 'curriculumSubjects'))
+        .filter((item) => item.frameworkId === frameworkId && item.levelId === levelId);
+      if (active && cached.length) setSubjects(cached);
       if (!online) return;
       try {
-        const result = await api<{ subjects: CurriculumSubject[] }>(`/curriculum/subjects?frameworkId=${frameworkId}`, token);
+        const result = await api<{ subjects: CurriculumSubject[] }>(
+          `/curriculum/subjects?frameworkId=${frameworkId}&levelId=${levelId}`, token
+        );
         await Promise.all(result.subjects.map((item) => putOne(accountKey, 'curriculumSubjects', item)));
-        if (active) {
-          setSubjects(result.subjects);
-          setSubjectId((current) => current && result.subjects.some((item) => item.id === current) ? current : result.subjects[0]?.id ?? '');
-          setError('');
-        }
+        if (active) { setSubjects(result.subjects); setError(''); }
       } catch (e) {
-        if (active && !cached.length) setError(e instanceof Error ? e.message : 'Curriculum subjects unavailable.');
+        if (active && !cached.length) setError(e instanceof Error ? e.message : 'Learning-area catalogue unavailable.');
       }
     })();
     return () => { active = false; };
-  }, [frameworkId, token, accountKey, online]);
+  }, [frameworkId, levelId, token, accountKey, online]);
 
-  useEffect(() => {
-    if (!levelId || !subjectId) { setTopics([]); setSelectedTopic(null); return; }
-    let active = true;
-    void (async () => {
-      const cached = (await getAll(accountKey, 'curriculumTopics'))
-        .filter((item) => item.levelId === levelId && item.subjectId === subjectId);
-      if (active && cached.length) {
-        setTopics(cached);
-        setSelectedTopic((current) => current && cached.some((item) => item.id === current.id) ? current : cached[0]);
-      }
-      if (!online) return;
-      try {
-        const result = await api<{ topics: CurriculumTopic[] }>(`/curriculum/topics?levelId=${levelId}&subjectId=${subjectId}`, token);
-        await Promise.all(result.topics.map((item) => putOne(accountKey, 'curriculumTopics', item)));
-        if (active) {
-          setTopics(result.topics);
-          setSelectedTopic((current) => current && result.topics.some((item) => item.id === current.id) ? current : result.topics[0] ?? null);
-          setError('');
-        }
-      } catch (e) {
-        if (active && !cached.length) setError(e instanceof Error ? e.message : 'Curriculum topics unavailable.');
-      }
-    })();
-    return () => { active = false; };
-  }, [levelId, subjectId, token, accountKey, online]);
-
-  useEffect(() => {
-    if (!selectedTopic) { setOutcomes([]); return; }
-    let active = true;
-    void (async () => {
-      const cached = (await getAll(accountKey, 'curriculumOutcomes')).filter((item) => item.topicId === selectedTopic.id);
-      if (active && cached.length) setOutcomes(cached);
-      if (!online) return;
-      try {
-        const result = await api<{ outcomes: CurriculumOutcome[] }>(`/curriculum/topics/${selectedTopic.id}/outcomes`, token);
-        await Promise.all(result.outcomes.map((item) => putOne(accountKey, 'curriculumOutcomes', item)));
-        if (active) { setOutcomes(result.outcomes); setError(''); }
-      } catch (e) {
-        if (active && !cached.length) setError(e instanceof Error ? e.message : 'Learning outcomes unavailable.');
-      }
-    })();
-    return () => { active = false; };
-  }, [selectedTopic, token, accountKey, online]);
+  const selectedLevel = levels.find((item) => item.id === levelId);
+  const pathwayCodes = [...new Set(subjects.flatMap((item) => item.pathways ?? []))];
+  const pathwayLabels: Record<string, string> = {
+    STEM: 'STEM',
+    SOCIAL_SCIENCES: 'Social Sciences',
+    ARTS_SPORTS_SCIENCE: 'Arts & Sports Science'
+  };
+  const visibleSubjects = subjects.filter((item) => {
+    if (selectedPathway === 'all') return true;
+    if (selectedPathway === 'core') return item.offeringType === 'core' || item.offeringType === 'core_choice';
+    return item.pathways?.includes(selectedPathway) ?? false;
+  });
 
   return <section className="curriculum-browser panel">
-    <div className="section-heading"><div><div className="eyebrow">CURRICULUM ATLAS</div><h2>Browse learning topics</h2></div><span className="count-tag">{online ? 'Synced catalogue' : 'Cached catalogue'}</span></div>
-    <div className="curriculum-selectors">
-      <label>Framework<select value={frameworkId} onChange={(e) => setFrameworkId(e.target.value)}>{frameworks.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Form<select value={levelId} onChange={(e) => setLevelId(e.target.value)}>{levels.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Subject<select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    </div>
-    <div className="curriculum-topic-layout">
-      <div className="curriculum-topic-list">{topics.map((topic) => <button key={topic.id} className={selectedTopic?.id === topic.id ? 'curriculum-topic selected' : 'curriculum-topic'} onClick={() => setSelectedTopic(topic)}><span>{String(topic.sequence).padStart(2, '0')}</span><b>{topic.title}</b></button>)}</div>
-      <div className="curriculum-topic-detail">
-        {selectedTopic ? <><div className="eyebrow">{selectedTopic.code} · {selectedTopic.status.toUpperCase()}</div><h3>{selectedTopic.title}</h3><p>{selectedTopic.description}</p><b className="curriculum-outcomes-heading">Starter learning outcome</b>{outcomes.map((outcome) => <p key={outcome.id} className="curriculum-outcome">{outcome.description}</p>)}</> : <p className="muted tiny">Choose a form and subject to view the available topics. Connect once to download the curriculum for offline use.</p>}
+    <div className="section-heading">
+      <div><div className="eyebrow">KENYA CBC / CBE CURRICULUM</div><h2>Curriculum atlas</h2>
+        <p className="muted">Pre-Primary through Senior School, aligned to KICD learning-area catalogues.</p>
       </div>
+      <span className="count-tag">{online ? 'KICD catalogue synced' : 'Saved catalogue'}</span>
     </div>
-    <p className="curriculum-disclaimer">This is a draft curriculum structure for development and review, not an approved official syllabus or a substitute for school-approved materials. Learning content is to be written originally or used under licence.</p>
+    <div className="curriculum-selectors">
+      <label>Education level / grade
+        <select value={levelId} onChange={(e) => setLevelId(e.target.value)}>
+          {levels.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.stage.replaceAll('-', ' ')}</option>)}
+        </select>
+      </label>
+      {pathwayCodes.length > 0 && <label>Senior School pathway
+        <select value={selectedPathway} onChange={(e) => setSelectedPathway(e.target.value)}>
+          <option value="all">All learning areas</option>
+          <option value="core">Core learning areas</option>
+          {pathwayCodes.map((code) => <option key={code} value={code}>{pathwayLabels[code] ?? code}</option>)}
+        </select>
+      </label>}
+    </div>
+    {selectedLevel?.stage === 'senior-school' && <div className="curriculum-guidance">
+      <b>Senior School · Grades 10–12</b>
+      <p>Learners take seven learning areas: English, Kiswahili, Core or Essential Mathematics, Community Service Learning, and three selected electives. At least two electives should normally come from the learner's chosen pathway; permitted combinations depend on readiness, school provision and current Ministry guidance.</p>
+      <div className="pathway-tags">{pathwayCodes.map((code) => <span key={code}>{pathwayLabels[code] ?? code}</span>)}</div>
+    </div>}
+    <div className="curriculum-subject-grid">
+      {visibleSubjects.map((item) => <article className="curriculum-subject-card" key={item.id}>
+        <div className="eyebrow">{item.offeringType.replaceAll('_', ' ')}</div>
+        <h3>{item.name}</h3>
+        <p>{item.description}</p>
+        {item.pathways?.length > 0 && <div className="pathway-tags">{item.pathways.map((code) => <span key={code}>{pathwayLabels[code] ?? code}</span>)}</div>}
+        <p className="curriculum-subject-note">{item.notes}</p>
+        <a href={item.officialDesignUrl} target="_blank" rel="noreferrer">Open KICD curriculum design ↗</a>
+      </article>)}
+      {!visibleSubjects.length && <div className="empty-card">{online
+        ? 'No learning areas are listed for this selection in the current catalogue.'
+        : 'This grade is not cached on this device yet. Connect once to download its KICD learning-area catalogue.'}</div>}
+    </div>
+    <p className="curriculum-disclaimer">This is a curriculum index with links to official KICD designs, not copied syllabus content. Detailed strands, sub-strands, learning outcomes and assessment rubrics must be sourced from the linked design, versioned and reviewed before CampusOS publishes learning materials.</p>
     {error && <div className="error-banner">{error}</div>}
   </section>;
 }

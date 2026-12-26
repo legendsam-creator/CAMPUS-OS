@@ -7,3 +7,62 @@
 .teacher-authoring-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.teacher-authoring-grid .panel h2{margin:8px 0 18px}.teacher-authoring-grid .panel label{display:block;color:#bdc1ca;font-size:11px;font-weight:700;margin:14px 0}.teacher-authoring-grid .panel input,.teacher-authoring-grid .panel textarea,.teacher-authoring-grid .panel select{width:100%;margin-top:7px;border-radius:9px;border:1px solid #373d48;background:#11141a;color:#f1f2f5;padding:11px;font-size:13px}.teacher-authoring-grid .panel textarea{resize:vertical;line-height:1.6}.teacher-authoring-grid .teacher-check{display:flex;align-items:center;gap:9px}.teacher-authoring-grid .teacher-check input{width:auto;margin:0;accent-color:#d1ad68}.teacher-lists .panel{min-width:0}.teacher-layout>.section-heading{margin-top:22px}@media(max-width:850px){.teacher-authoring-grid{grid-template-columns:1fr}}
 
 .curriculum-span{grid-column:1/-1;min-width:0}.curriculum-browser{margin:0 0 8px}.curriculum-selectors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.curriculum-selectors label{display:block;color:#bdc1ca;font-size:11px;font-weight:700}.curriculum-selectors select{width:100%;margin-top:7px;border-radius:9px;border:1px solid #373d48;background:#11141a;color:#f1f2f5;padding:11px;font-size:12px}.curriculum-topic-layout{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr);gap:16px;margin-top:18px}.curriculum-topic-list{display:grid;align-content:start;gap:6px}.curriculum-topic{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid #2c303a;background:#14171d;color:#d9dce3;padding:12px;border-radius:9px;cursor:pointer;font-size:11px}.curriculum-topic span{color:#c5a564;font:10px 'DM Mono',monospace}.curriculum-topic.selected{border-color:#9d7b43;background:#262219}.curriculum-topic-detail{border:1px solid #2c303a;border-radius:12px;padding:18px;background:#14171d;min-height:160px}.curriculum-topic-detail h3{margin:8px 0}.curriculum-topic-detail p{font-size:12px}.curriculum-outcomes-heading{display:block;color:#d8bd82;font-size:11px;margin-top:18px}.curriculum-topic-detail .curriculum-outcome{padding-left:12px;border-left:2px solid #b9924d;color:#c2c7d0}.curriculum-disclaimer{font-size:10px;color:#858c99;margin:14px 0 0}.curriculum-browser .error-banner{margin-top:10px}@media(max-width:700px){.curriculum-selectors{grid-template-columns:1fr}.curriculum-topic-layout{grid-template-columns:1fr}.curriculum-topic-detail{min-height:unset}}
+
+
+/* CBC/CBE curriculum catalogue */
+.curriculum-guidance {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid rgba(196, 160, 92, 0.28);
+  border-radius: 14px;
+  background: rgba(196, 160, 92, 0.07);
+}
+.curriculum-guidance p {
+  margin: .45rem 0 .75rem;
+  color: var(--muted, #a9a9a9);
+  line-height: 1.6;
+}
+.curriculum-subject-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: .8rem;
+  margin-top: 1rem;
+}
+.curriculum-subject-card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line, rgba(255,255,255,.12));
+  border-radius: 14px;
+  background: var(--panel-raised, rgba(255,255,255,.035));
+}
+.curriculum-subject-card h3 {
+  margin: .35rem 0 .5rem;
+  font-size: 1rem;
+}
+.curriculum-subject-card p {
+  color: var(--muted, #a9a9a9);
+  font-size: .86rem;
+  line-height: 1.5;
+}
+.curriculum-subject-card a {
+  display: inline-block;
+  margin-top: .55rem;
+  color: var(--gold, #d7b56d);
+  font-size: .84rem;
+  font-weight: 650;
+}
+.curriculum-subject-note {
+  font-size: .78rem !important;
+}
+.pathway-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.pathway-tags span {
+  padding: .24rem .5rem;
+  border: 1px solid rgba(196,160,92,.25);
+  border-radius: 999px;
+  color: var(--gold, #d7b56d);
+  font-size: .72rem;
+}

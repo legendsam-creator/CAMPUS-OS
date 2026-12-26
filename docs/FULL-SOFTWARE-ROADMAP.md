@@ -10,7 +10,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 
 ### Learner
 - Personal learning dashboard and school/class timetable.
-- Curriculum browser organised by level, grade/form, subject, strand/topic and learning outcome.
+- Curriculum browser organised by CBC stage, PP1–PP2, Grades 1–12, learning area and Senior School pathway.
 - Downloadable lessons and learning resources, available offline.
 - Notebook, saved progress and learning history.
 - Assignments, assessments, offline drafts and queued submissions.
@@ -96,7 +96,8 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 - Reliable offline sync and multi-device conflict handling.
 
 ### P3 — Kenyan curriculum and content
-- Versioned curriculum structure and syllabus mapping.
+- Versioned CBC/CBE structure from Early Years through Senior School, including the three Senior School pathways and grade-level learning-area mappings.
+- Ingest official KICD strands, sub-strands, specific learning outcomes, suggested learning experiences, assessment rubrics and source/version metadata; review before publication.
 - Original, reviewed content for each approved subject/level.
 - Content metadata, attribution/licensing and release workflow.
 - Search, download packs and offline availability.
@@ -122,6 +123,6 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 
 ## Current repository baseline
 
-The repository currently contains an early student/teacher/administrator vertical slice: React/TypeScript PWA, Fastify API, PostgreSQL, IndexedDB caching, offline notes/submission queue, signed submission receipts, teacher resource/assignment authoring, school class/account management and a draft Forms 1–4 curriculum browser. It is not yet the full platform.
+The repository currently contains an early student/teacher/administrator vertical slice: React/TypeScript PWA, Fastify API, PostgreSQL, IndexedDB caching, offline notes/submission queue, signed submission receipts, teacher resource/assignment authoring, school class/account management and a CBC/CBE curriculum index for PP1–PP2 and Grades 1–12, with Junior/Senior School stage mapping, Senior School pathways and KICD source links. Detailed topic/outcome content remains an ingestion and review task. It is not yet the full platform.
 
 The active feature branch `fix/offline-account-isolation` is addressing account-scoped browser storage and database-level school ownership. The account-switch lifecycle fix and relational integrity migration are being validated through CircleCI. This roadmap is a delivery plan, not a claim that the listed modules are already implemented.

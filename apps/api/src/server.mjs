@@ -266,7 +266,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   app.get(`${apiPrefix}/curriculum/frameworks`, { preHandler: [authenticate] }, async () => {
     const result = await pool.query(
       `SELECT id, code, name, jurisdiction, version, status
-       FROM curriculum_frameworks ORDER BY name`
+       FROM curriculum_frameworks WHERE status = 'active' ORDER BY name`
     );
     return { frameworks: result.rows };
   });
@@ -277,7 +277,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, framework_id AS "frameworkId", code, name, sequence
+      `SELECT id, framework_id AS "frameworkId", code, name, sequence, stage, description
        FROM curriculum_levels WHERE framework_id = $1 ORDER BY sequence`,
       [request.query.frameworkId]
     );
@@ -286,13 +286,28 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
   app.get(`${apiPrefix}/curriculum/subjects`, {
     preHandler: [authenticate],
-    schema: { querystring: { type: 'object', required: ['frameworkId'], additionalProperties: false,
-      properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
+    schema: { querystring: { type: 'object', required: ['frameworkId', 'levelId'], additionalProperties: false,
+      properties: {
+        frameworkId: { type: 'string', format: 'uuid' },
+        levelId: { type: 'string', format: 'uuid' }
+      } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, framework_id AS "frameworkId", code, name, sequence
-       FROM curriculum_subjects WHERE framework_id = $1 ORDER BY sequence`,
-      [request.query.frameworkId]
+      `SELECT (cls.level_id::text || ':' || cs.id::text) AS id,
+              cs.id AS "subjectId", cls.level_id AS "levelId",
+              cs.framework_id AS "frameworkId", cs.code, cs.name, cs.category, cs.description,
+              cls.offering_type AS "offeringType", cls.official_design_url AS "officialDesignUrl",
+              cls.notes,
+              COALESCE(array_agg(DISTINCT cp.code) FILTER (WHERE cp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
+       FROM curriculum_level_subjects cls
+       JOIN curriculum_subjects cs ON cs.id = cls.subject_id
+       LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = cs.id
+       LEFT JOIN curriculum_pathways cp ON cp.id = csp.pathway_id
+       WHERE cs.framework_id = $1 AND cls.level_id = $2
+       GROUP BY cls.level_id, cs.id, cs.framework_id, cs.code, cs.name, cs.category, cs.description,
+                cls.offering_type, cls.official_design_url, cls.notes
+       ORDER BY cls.offering_type, cs.sequence, cs.name`,
+      [request.query.frameworkId, request.query.levelId]
     );
     return { subjects: result.rows };
   });

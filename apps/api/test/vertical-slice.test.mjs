@@ -119,37 +119,53 @@ if (!enabled) {
   });
 
 
-  test('learners can browse the draft Kenyan secondary curriculum catalogue', async () => {
-    const frameworks = await app.inject({ method: 'GET', url: '/api/v1/curriculum/frameworks',
-      headers: { authorization: `Bearer ${studentToken}` } });
+  test('learners can browse the current Kenyan CBC/CBE grade and pathway catalogue', async () => {
+    const headers = { authorization: `Bearer ${studentToken}` };
+    const frameworks = await app.inject({ method: 'GET', url: '/api/v1/curriculum/frameworks', headers });
     assert.equal(frameworks.statusCode, 200);
-    const framework = frameworks.json().frameworks.find((item) => item.code === 'KE-844-SECONDARY');
+    const framework = frameworks.json().frameworks.find((item) => item.code === 'KE-CBC-CBE');
     assert.ok(framework);
-    assert.equal(framework.status, 'draft');
+    assert.equal(framework.status, 'active');
+    assert.equal(frameworks.json().frameworks.some((item) => item.code === 'KE-844-SECONDARY'), false);
 
-    const [levels, subjects] = await Promise.all([
-      app.inject({ method: 'GET', url: `/api/v1/curriculum/levels?frameworkId=${framework.id}`,
-        headers: { authorization: `Bearer ${studentToken}` } }),
-      app.inject({ method: 'GET', url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}`,
-        headers: { authorization: `Bearer ${studentToken}` } })
-    ]);
-    assert.equal(levels.statusCode, 200);
-    assert.equal(subjects.statusCode, 200);
-    const formOne = levels.json().levels.find((item) => item.code === 'FORM-1');
-    const geography = subjects.json().subjects.find((item) => item.code === 'GEO');
-    assert.ok(formOne);
-    assert.ok(geography);
+    const levelsResponse = await app.inject({
+      method: 'GET', url: `/api/v1/curriculum/levels?frameworkId=${framework.id}`, headers
+    });
+    assert.equal(levelsResponse.statusCode, 200);
+    const levels = levelsResponse.json().levels;
+    assert.equal(levels.length, 14);
+    assert.ok(levels.some((item) => item.code === 'PP1' && item.stage === 'early-years'));
+    assert.ok(levels.some((item) => item.code === 'GRADE-7' && item.stage === 'junior-school'));
+    const grade10 = levels.find((item) => item.code === 'GRADE-10');
+    assert.ok(grade10);
 
-    const topics = await app.inject({ method: 'GET',
-      url: `/api/v1/curriculum/topics?levelId=${formOne.id}&subjectId=${geography.id}`,
-      headers: { authorization: `Bearer ${studentToken}` } });
-    assert.equal(topics.statusCode, 200);
-    assert.ok(topics.json().topics.some((item) => item.title === 'Map work and field skills'));
-    const outcome = await app.inject({ method: 'GET',
-      url: `/api/v1/curriculum/topics/${topics.json().topics[0].id}/outcomes`,
-      headers: { authorization: `Bearer ${studentToken}` } });
-    assert.equal(outcome.statusCode, 200);
-    assert.ok(outcome.json().outcomes.length > 0);
+    const seniorResponse = await app.inject({
+      method: 'GET',
+      url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${grade10.id}`,
+      headers
+    });
+    assert.equal(seniorResponse.statusCode, 200);
+    const seniorSubjects = seniorResponse.json().subjects;
+    const byCode = Object.fromEntries(seniorSubjects.map((item) => [item.code, item]));
+    for (const code of ['ENGLISH', 'KISWAHILI_KSL', 'COMMUNITY_SERVICE_LEARNING', 'CORE_MATHEMATICS', 'ESSENTIAL_MATHEMATICS']) {
+      assert.ok(byCode[code], `Missing Senior School core learning area: ${code}`);
+    }
+    assert.equal(byCode.CORE_MATHEMATICS.offeringType, 'core_choice');
+    assert.ok(byCode.AVIATION.pathways.includes('STEM'));
+    assert.ok(byCode.GEOGRAPHY.pathways.includes('SOCIAL_SCIENCES'));
+    assert.ok(byCode.FINE_ARTS.pathways.includes('ARTS_SPORTS_SCIENCE'));
+    assert.ok(byCode.AVIATION.officialDesignUrl.includes('senior-school-designs'));
+
+    const grade7 = levels.find((item) => item.code === 'GRADE-7');
+    const juniorResponse = await app.inject({
+      method: 'GET',
+      url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${grade7.id}`,
+      headers
+    });
+    const juniorCodes = juniorResponse.json().subjects.map((item) => item.code);
+    assert.ok(juniorCodes.includes('INTEGRATED_SCIENCE'));
+    assert.ok(juniorCodes.includes('PRE_TECHNICAL_STUDIES'));
+    assert.ok(juniorCodes.includes('SOCIAL_STUDIES'));
   });
 
   test('student note can sync to the server', async () => {
