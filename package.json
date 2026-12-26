@@ -8,6 +8,7 @@
     "dev:web": "npm --workspace apps/web run dev",
     "db:migrate": "npm --workspace apps/api run migrate",
     "db:seed": "npm --workspace apps/api run seed",
+    "curriculum:import-json": "npm --workspace apps/api run curriculum:import-json --",
     "test:api": "npm --workspace apps/api test",
     "build": "npm --workspace apps/web run build"
   }
