@@ -293,12 +293,20 @@ if (!enabled) {
     assert.equal(batches.rowCount, 2);
     assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
 
+    const juniorLevel = await pool.query(
+      "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-7'",
+      [framework.rows[0].id]
+    );
+    const juniorSubject = await pool.query(
+      "SELECT id FROM curriculum_subjects WHERE framework_id = $1 AND code = 'INTEGRATED_SCIENCE'",
+      [framework.rows[0].id]
+    );
     await assert.rejects(
       stageCurriculumImport(pool, {
         ...payload,
         sourceSha256: 'c'.repeat(64),
         parserVersion: 'campusos-structured-import-invalid-test',
-        records: [{ ...payload.records[0], levelId: randomUUID() }]
+        records: [{ ...payload.records[0], levelId: juniorLevel.rows[0].id, subjectId: juniorSubject.rows[0].id }]
       }),
       /does not match an offered level\/subject/
     );
