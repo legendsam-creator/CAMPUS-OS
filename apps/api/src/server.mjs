@@ -425,18 +425,6 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { assignments: result.rows };
   });
 
-  app.get(`${apiPrefix}/admin/teacher-subject-assignments`, { preHandler: [authenticate, adminOnly] }, async (request) => {
-    const result = await pool.query(
-      `SELECT a.id, a.class_id AS "classId", c.name AS "className",
-              a.teacher_id AS "teacherId", u.display_name AS "teacherName",
-              a.subject_code AS "subjectCode", a.subject_name AS "subjectName", a.created_at AS "createdAt"
-       FROM teacher_subject_assignments a
-       JOIN classes c ON c.id = a.class_id AND c.school_id = a.school_id
-       JOIN users u ON u.id = a.teacher_id AND u.school_id = a.school_id
-       WHERE a.school_id = $1 ORDER BY c.name, a.subject_name`, [request.user.schoolId]);
-    return { assignments: result.rows };
-  });
-
   app.post(`${apiPrefix}/admin/teacher-subject-assignments`, {
     preHandler: [authenticate, adminOnly],
     schema: { body: { type: 'object', required: ['classId', 'teacherId', 'subjectCode', 'subjectName'], additionalProperties: false,
