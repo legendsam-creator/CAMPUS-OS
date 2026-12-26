@@ -409,21 +409,27 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     const status = request.body.status ?? 'planned';
     if (endDate < startDate) return safeError(reply, 400, 'Academic year end date must not precede its start date.', 'INVALID_DATE_RANGE');
     const id = randomUUID();
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         `INSERT INTO academic_years (id, school_id, name, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, name, start_date AS "startDate", end_date AS "endDate", status`,
         [id, request.user.schoolId, name.trim(), startDate, endDate, status]
       );
-      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
         type: 'academic_year.created', entityType: 'academic_year', entityId: id, details: { name: name.trim(), status } });
+      await client.query('COMMIT');
       return reply.code(201).send({ academicYear: result.rows[0] });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') return safeError(reply, 409,
         status === 'active' ? 'This school already has an active academic year or the year name is already used.' : 'An academic year with that name already exists.',
         'ACADEMIC_YEAR_EXISTS');
       throw error;
+    } finally {
+      client.release();
     }
   });
 
