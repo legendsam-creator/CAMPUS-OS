@@ -116,3 +116,16 @@
 @media (max-width: 600px) {
   .attendance-controls { grid-template-columns: 1fr; width: 100%; }
 }
+
+
+.curriculum-preview {
+  max-height: 28rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-muted);
+  font: 0.8125rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
