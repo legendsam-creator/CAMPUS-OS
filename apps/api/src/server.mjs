@@ -1012,7 +1012,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       `SELECT o.id, o.topic_id AS "topicId", o.code, o.description, o.sequence,
               o.source_id AS "sourceId", o.source_locator AS "sourceLocator", o.source_version AS "sourceVersion"
        FROM curriculum_outcomes o JOIN curriculum_topics t ON t.id = o.topic_id
-       WHERE o.topic_id = $1 AND o.status IN ('approved', 'published') AND t.status = 'published'
+       WHERE o.topic_id = $1 AND o.status IN ('approved', 'published') AND t.status IN ('reviewed', 'published')
        ORDER BY o.sequence`,
       [request.params.topicId]
     );
