@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS curriculum_documents (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (source_id, canonical_url, source_version)
 );
+ALTER TABLE curriculum_documents
+  ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (review_status IN ('pending', 'approved', 'rejected', 'changes_requested')),
+  ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+
 CREATE INDEX IF NOT EXISTS curriculum_documents_source_idx ON curriculum_documents(source_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS curriculum_documents_review_idx ON curriculum_documents(acquisition_status, extraction_status, created_at DESC);
 
