@@ -567,6 +567,110 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { entries: result.rows };
   });
 
+  app.get(`${apiPrefix}/curriculum/sources`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', additionalProperties: false,
+      properties: {
+        frameworkId: { type: 'string', format: 'uuid' },
+        stage: { type: 'string', enum: ['early-years', 'lower-primary', 'upper-primary', 'junior-school', 'senior-school'] }
+      } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT s.id, s.framework_id AS "frameworkId", s.stage, s.publisher, s.title,
+              s.canonical_url AS "canonicalUrl", s.source_version AS "sourceVersion",
+              s.published_at AS "publishedAt", s.retrieved_at AS "retrievedAt",
+              s.checksum_sha256 AS "checksumSha256", s.license_status AS "licenseStatus",
+              s.attribution, s.status,
+              COALESCE(batches.items, '[]'::jsonb) AS "recentImportBatches"
+       FROM curriculum_sources s
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(jsonb_build_object(
+           'id', b.id, 'status', b.status, 'sourceSha256', b.source_sha256, 'sourceVersion', b.source_version, 'parserVersion', b.parser_version,
+           'recordCounts', b.record_counts, 'warnings', b.warnings,
+           'startedAt', b.started_at, 'completedAt', b.completed_at
+         ) ORDER BY b.created_at DESC) AS items
+         FROM (
+           SELECT * FROM curriculum_import_batches WHERE source_id = s.id
+           ORDER BY created_at DESC LIMIT 5
+         ) b
+       ) batches ON true
+       WHERE ($1::uuid IS NULL OR s.framework_id = $1)
+         AND ($2::text IS NULL OR s.stage = $2)
+       ORDER BY CASE s.stage WHEN 'early-years' THEN 1 WHEN 'lower-primary' THEN 2
+         WHEN 'upper-primary' THEN 3 WHEN 'junior-school' THEN 4 ELSE 5 END, s.title`,
+      [request.query.frameworkId ?? null, request.query.stage ?? null]
+    );
+    return { sources: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/frameworks`, { preHandler: [authenticate] }, async () => {
+    const result = await pool.query(
+      `SELECT id, code, name, jurisdiction, version, status
+       FROM curriculum_frameworks WHERE status = 'active' ORDER BY name`
+    );
+    return { frameworks: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/levels`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['frameworkId'], additionalProperties: false,
+      properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, framework_id AS "frameworkId", code, name, sequence, stage, description
+       FROM curriculum_levels WHERE framework_id = $1 ORDER BY sequence`,
+      [request.query.frameworkId]
+    );
+    return { levels: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/subjects`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['frameworkId', 'levelId'], additionalProperties: false,
+      properties: {
+        frameworkId: { type: 'string', format: 'uuid' },
+        levelId: { type: 'string', format: 'uuid' }
+      } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT (cls.level_id::text || ':' || cs.id::text) AS id,
+              cs.id AS "subjectId", cls.level_id AS "levelId",
+              cs.framework_id AS "frameworkId", cs.code, cs.name, cs.category, cs.description,
+              cls.offering_type AS "offeringType", cls.official_design_url AS "officialDesignUrl",
+              cls.notes,
+              COALESCE(array_agg(DISTINCT CASE WHEN cl.stage = 'senior-school' THEN cp.code END) FILTER (WHERE cl.stage = 'senior-school' AND cp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
+       FROM curriculum_level_subjects cls
+       JOIN curriculum_levels cl ON cl.id = cls.level_id
+       JOIN curriculum_subjects cs ON cs.id = cls.subject_id
+       LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = cs.id
+       LEFT JOIN curriculum_pathways cp ON cp.id = csp.pathway_id
+       WHERE cs.framework_id = $1 AND cls.level_id = $2
+       GROUP BY cls.level_id, cl.stage, cs.id, cs.framework_id, cs.code, cs.name, cs.category, cs.description,
+                cls.offering_type, cls.official_design_url, cls.notes
+       ORDER BY cls.offering_type, cs.sequence, cs.name`,
+      [request.query.frameworkId, request.query.levelId]
+    );
+    return { subjects: result.rows };
+  });
+
+  app.get(`${apiPrefix}/curriculum/topics`, {
+    preHandler: [authenticate],
+    schema: { querystring: { type: 'object', required: ['levelId', 'subjectId'], additionalProperties: false,
+      properties: {
+        levelId: { type: 'string', format: 'uuid' },
+        subjectId: { type: 'string', format: 'uuid' }
+      } } }
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT id, level_id AS "levelId", subject_id AS "subjectId", code, title, description, sequence, status,
+              source_id AS "sourceId", source_locator AS "sourceLocator", source_version AS "sourceVersion"
+       FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 ORDER BY sequence`,
+      [request.query.levelId, request.query.subjectId]
+    );
+    return { topics: result.rows };
+  });
+
+
   app.get(`${apiPrefix}/curriculum/topics/:topicId/learning-experiences`, {
     preHandler: [authenticate],
     schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
