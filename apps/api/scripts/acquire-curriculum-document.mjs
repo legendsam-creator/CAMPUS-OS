@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createPool } from '../src/db.mjs';
 import { applyMigrations } from '../src/migrations.mjs';
-import { detectCurriculumDocumentType, fetchWithSafeRedirects, readLimitedResponse, validateCurriculumDocumentUrl } from '../src/curriculum-acquisition.mjs';
+import { detectCurriculumDocumentType, fetchWithSafeRedirects, readLimitedResponse } from '../src/curriculum-acquisition.mjs';
 import { validateKicdCatalogueUrl } from '../src/curriculum-discovery.mjs';
 
 const [documentId] = process.argv.slice(2);
