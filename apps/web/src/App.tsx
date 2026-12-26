@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, login } from './api';
 import { getAll, putOne, removeOne } from './db';
 import { syncPending } from './sync';
-import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
+import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumSource, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
 
 const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
 const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
@@ -66,6 +66,7 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
   const [levelId, setLevelId] = useState('');
   const [subjects, setSubjects] = useState<CurriculumSubject[]>([]);
+  const [sources, setSources] = useState<CurriculumSource[]>([]);
   const [selectedPathway, setSelectedPathway] = useState('all');
   const [error, setError] = useState('');
 
@@ -140,6 +141,27 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
     return () => { active = false; };
   }, [frameworkId, levelId, token, accountKey, online]);
 
+  useEffect(() => {
+    if (!frameworkId) { setSources([]); return; }
+    let active = true;
+    void (async () => {
+      const cached = (await getAll(accountKey, 'curriculumSources'))
+        .filter((item) => item.frameworkId === frameworkId);
+      if (active && cached.length) setSources(cached);
+      if (!online) return;
+      try {
+        const result = await api<{ sources: CurriculumSource[] }>(
+          `/curriculum/sources?frameworkId=${frameworkId}`, token
+        );
+        await Promise.all(result.sources.map((item) => putOne(accountKey, 'curriculumSources', item)));
+        if (active) setSources(result.sources);
+      } catch (e) {
+        if (active && !cached.length) setError(e instanceof Error ? e.message : 'KICD source registry unavailable.');
+      }
+    })();
+    return () => { active = false; };
+  }, [frameworkId, token, accountKey, online]);
+
   const selectedLevel = levels.find((item) => item.id === levelId);
   const pathwayCodes = [...new Set(subjects.flatMap((item) => item.pathways ?? []))];
   const pathwayLabels: Record<string, string> = {
@@ -191,6 +213,17 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
       {!visibleSubjects.length && <div className="empty-card">{online
         ? 'No learning areas are listed for this selection in the current catalogue.'
         : 'This grade is not cached on this device yet. Connect once to download its KICD learning-area catalogue.'}</div>}
+    </div>
+    <div className="curriculum-source-list">
+      <h3>Official curriculum sources</h3>
+      {sources.filter((source) => source.stage === selectedLevel?.stage).map((source) => <article className="curriculum-source-card" key={source.id}>
+        <div><b>{source.title}</b><span className="count-tag">{source.status.replaceAll('_', ' ')}</span></div>
+        <p>{source.publisher} · {source.licenseStatus.replaceAll('_', ' ')}</p>
+        <a href={source.canonicalUrl} target="_blank" rel="noreferrer">Open official KICD source ↗</a>
+        <p className="tiny muted">{source.attribution}</p>
+        {source.recentImportBatches.length > 0 && <p className="tiny muted">Latest import: {source.recentImportBatches[0].status} · {source.recentImportBatches[0].parserVersion}</p>}
+      </article>)}
+      {!sources.some((source) => source.stage === selectedLevel?.stage) && <p className="muted">Source metadata is not cached for this stage yet. Connect to refresh the official source registry.</p>}
     </div>
     <p className="curriculum-disclaimer">This is a curriculum index with links to official KICD designs, not copied syllabus content. Detailed strands, sub-strands, learning outcomes and assessment rubrics must be sourced from the linked design, versioned and reviewed before CampusOS publishes learning materials.</p>
     {error && <div className="error-banner">{error}</div>}
