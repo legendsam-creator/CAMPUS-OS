@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   extractKicdDocumentLinks,
   inferCurriculumLevelCode,
+  matchCurriculumSubject,
   validateKicdCatalogueUrl
 } from '../src/curriculum-discovery.mjs';
 
@@ -49,4 +50,16 @@ test('rejects non-KICD catalogue URLs and infers only known grade labels', () =>
   assert.equal(inferCurriculumLevelCode('PP2 Mathematics Activities'), 'PP2');
   assert.equal(inferCurriculumLevelCode('Grade 13 Physics'), null);
   assert.equal(inferCurriculumLevelCode('Aviation Design'), null);
+});
+
+test('matches subject codes as whole words, not accidental substrings', () => {
+  const offered = [
+    { id: 'cre-id', code: 'CRE', name: 'Christian Religious Education' },
+    { id: 'creative-id', code: 'CREATIVE_ARTS', name: 'Creative Arts and Sports' },
+    { id: 'aviation-id', code: 'AVIATION', name: 'Aviation' }
+  ];
+  assert.equal(matchCurriculumSubject('Grade 7 Creative Arts and Sports', offered)?.id, 'creative-id');
+  assert.equal(matchCurriculumSubject('Grade 7 CRE', offered)?.id, 'cre-id');
+  assert.equal(matchCurriculumSubject('Grade 10 Aviation', offered)?.id, 'aviation-id');
+  assert.equal(matchCurriculumSubject('Grade 7 Agriculture', offered), null);
 });
