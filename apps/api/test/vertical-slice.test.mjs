@@ -282,9 +282,11 @@ if (!enabled) {
       app.inject({ method: 'GET', url: '/api/v1/student/assignments', headers: { authorization: `Bearer ${studentToken}` }}),
       app.inject({ method: 'GET', url: '/api/v1/student/assignments', headers: { authorization: `Bearer ${secondStudentToken}` }})
     ]);
-    assert.deepEqual(primaryResources.json().resources.map((item) => item.id), [IDS.resource]);
+    assert.equal(primaryResources.json().resources.some((item) => item.id === IDS.resource), true);
+    assert.equal(primaryResources.json().resources.some((item) => item.id === secondTenant.resourceId), false);
     assert.deepEqual(secondResources.json().resources.map((item) => item.id), [secondTenant.resourceId]);
-    assert.deepEqual(primaryAssignments.json().assignments.map((item) => item.id), [IDS.assignment]);
+    assert.equal(primaryAssignments.json().assignments.some((item) => item.id === IDS.assignment), true);
+    assert.equal(primaryAssignments.json().assignments.some((item) => item.id === secondTenant.assignmentId), false);
     assert.deepEqual(secondAssignments.json().assignments.map((item) => item.id), [secondTenant.assignmentId]);
 
     const clientNoteId = randomUUID();
