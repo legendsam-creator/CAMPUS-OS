@@ -262,11 +262,13 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
   const refreshServer = useCallback(async () => {
     if (!online) return;
     try {
-      const [r, a, s] = await Promise.all([
+      const [r, a, s, attendance] = await Promise.all([
         api<{ resources: Resource[] }>('/student/resources', token),
         api<{ assignments: Assignment[] }>('/student/assignments', token),
-        api<{ submissions: Submission[] }>('/student/submissions', token)
+        api<{ submissions: Submission[] }>('/student/submissions', token),
+        api<{ records: typeof attendanceRecords }>('/student/attendance', token)
       ]);
+      setAttendanceRecords(attendance.records);
       for (const item of r.resources) await putOne(accountKey, 'resources', item);
       for (const item of a.assignments) await putOne(accountKey, 'assignments', item);
       for (const item of s.submissions) await putOne(accountKey, 'submissions', item);
