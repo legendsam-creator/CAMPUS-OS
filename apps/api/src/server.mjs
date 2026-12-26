@@ -962,7 +962,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     const result = await pool.query(
       `SELECT id, level_id AS "levelId", subject_id AS "subjectId", code, title, description, sequence, status,
               source_id AS "sourceId", source_locator AS "sourceLocator", source_version AS "sourceVersion"
-       FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND status = 'published' ORDER BY sequence`,
+       FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND status IN ('reviewed', 'published') ORDER BY sequence`,
       [request.query.levelId, request.query.subjectId]
     );
     return { topics: result.rows };
@@ -979,7 +979,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
        FROM curriculum_learning_experiences e
        JOIN curriculum_topics t ON t.id = e.topic_id
        WHERE e.topic_id = $1 AND e.status IN ('approved', 'published')
-         AND t.status = 'published'
+         AND t.status IN ('reviewed', 'published')
        ORDER BY e.sequence`,
       [request.params.topicId]
     );
