@@ -38,7 +38,7 @@ export default function App() {
     {!token || !user ? <Login onLogin={signIn} error={loginError} busy={busy} /> : <>
       <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : 'Teacher workspace.'}</h1><p>Signed in as {user.displayName}</p></div>
         <button className="button button-quiet" onClick={signOut}>Sign out</button></div>
-      {user.role === 'student' ? <StudentWorkspace token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
+      {user.role === 'student' ? <StudentWorkspace key={user.schoolId + ':' + user.id} token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
     </>}
     <footer>CampusOS · Fictional demonstration data only · Not approved for real school operations</footer>
   </div>;
@@ -85,7 +85,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
       ...pending.map((p) => ({ id: p.clientSubmissionId, assignmentId: p.assignmentId, status: 'submitted' as const,
         submittedAt: p.submittedAt, receivedAt: undefined, score: null, feedback: 'Waiting for a connection and server acknowledgement.' }))
     ]);
-  }, []);
+  }, [accountKey]);
 
   const refreshServer = useCallback(async () => {
     if (!online) return;
@@ -100,7 +100,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
       for (const item of s.submissions) await putOne(accountKey, 'submissions', item);
       await refreshLocal();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh from server.'); }
-  }, [online, token, refreshLocal]);
+  }, [online, token, accountKey, refreshLocal]);
 
   useEffect(() => { void refreshLocal(); if (online) void refreshServer(); }, [online, refreshLocal, refreshServer]);
 
@@ -138,7 +138,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
     let active = true;
     if (selected) void getAll(accountKey, 'drafts').then((all) => { if (active) setDraft(all.find((d) => d.assignmentId === selected.id)?.content ?? ''); });
     return () => { active = false; };
-  }, [selected?.id]);
+  }, [selected?.id, accountKey]);
 
   const submitAssignment = async () => {
     if (!selected || !draft.trim()) { setError('Choose an assignment and enter your answer before submitting.'); return; }
