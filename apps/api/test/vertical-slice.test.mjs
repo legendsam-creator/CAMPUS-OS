@@ -650,14 +650,42 @@ if (!enabled) {
       payload: { name: 'Timetable Test Term', sequence: 1, startDate: '2028-01-05', endDate: '2028-04-05', status: 'planned' } });
     assert.equal(term.statusCode, 201);
 
+    const offerings = await app.inject({ method: 'GET', url: `/api/v1/admin/classes/${IDS.class}/subject-offerings`,
+      headers: { authorization: `Bearer ${adminToken}` } });
+    assert.equal(offerings.statusCode, 200);
+    assert.ok(offerings.json().subjects.some((item) => item.code === 'AVIATION'));
+    assert.ok(offerings.json().subjects.some((item) => item.code === 'CORE_MATHEMATICS'));
+    const coreMath = offerings.json().subjects.find((item) => item.code === 'CORE_MATHEMATICS');
     const allocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'MATHEMATICS', subjectName: 'Mathematics' } });
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectId: coreMath.subjectId } });
     assert.equal(allocation.statusCode, 201);
+    assert.equal(allocation.json().assignment.subjectId, coreMath.subjectId);
     const duplicate = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'MATHEMATICS', subjectName: 'Mathematics' } });
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectId: coreMath.subjectId } });
     assert.equal(duplicate.statusCode, 409);
+
+    const wrongTenantOfferings = await app.inject({ method: 'GET', url: `/api/v1/admin/classes/${IDS.class}/subject-offerings`,
+      headers: { authorization: `Bearer ${secondAdminToken}` } });
+    assert.equal(wrongTenantOfferings.statusCode, 404);
+    const gradeNine = await app.inject({ method: 'POST', url: '/api/v1/admin/classes',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { name: 'Grade 9C', grade: 'Grade 9' } });
+    assert.equal(gradeNine.statusCode, 201);
+    const gradeNineOfferings = await app.inject({ method: 'GET', url: `/api/v1/admin/classes/${gradeNine.json().class.id}/subject-offerings`,
+      headers: { authorization: `Bearer ${adminToken}` } });
+    assert.equal(gradeNineOfferings.statusCode, 200);
+    assert.ok(gradeNineOfferings.json().subjects.some((item) => item.code === 'HRE'));
+    assert.ok(!gradeNineOfferings.json().subjects.some((item) => item.code === 'CRE'));
+    const gradeOne = await app.inject({ method: 'POST', url: '/api/v1/admin/classes',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { name: 'Grade 1A', grade: 'Grade 1' } });
+    assert.equal(gradeOne.statusCode, 201);
+    const wrongGradeAllocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { classId: gradeOne.json().class.id, teacherId: IDS.teacher,
+        subjectId: offerings.json().subjects.find((item) => item.code === 'AVIATION').subjectId } });
+    assert.equal(wrongGradeAllocation.statusCode, 400);
+    assert.equal(wrongGradeAllocation.json().error.code, 'SUBJECT_NOT_OFFERED_FOR_GRADE');
 
     const entryPayload = { termId: term.json().term.id, assignmentId: allocation.json().assignment.id,
       weekday: 1, periodNumber: 1, startsAt: '08:00', endsAt: '08:40', room: 'Room 1' };
