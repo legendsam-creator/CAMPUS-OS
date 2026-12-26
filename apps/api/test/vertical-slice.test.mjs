@@ -446,6 +446,23 @@ if (!enabled) {
       } });
     assert.equal(academicYear.statusCode, 201);
     const yearId = academicYear.json().academicYear.id;
+    const duplicateActiveYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Academic Year 2028 Active', startDate: '2028-01-01', endDate: '2028-12-31', status: 'active'
+      } });
+    assert.equal(duplicateActiveYear.statusCode, 409);
+    const plannedYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Academic Year 2028', startDate: '2028-01-01', endDate: '2028-12-31', status: 'planned'
+      } });
+    assert.equal(plannedYear.statusCode, 201);
+    const activeTermInPlannedYear = await app.inject({
+      method: 'POST', url: `/api/v1/admin/academic-years/${plannedYear.json().academicYear.id}/terms`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: {
+        name: 'Premature Active Term', sequence: 1, startDate: '2028-01-03', endDate: '2028-03-31', status: 'active'
+      }
+    });
+    assert.equal(activeTermInPlannedYear.statusCode, 409);
     const firstTerm = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${yearId}/terms`,
       headers: { authorization: `Bearer ${adminToken}` }, payload: {
         name: 'Term 1', sequence: 1, startDate: '2027-01-04', endDate: '2027-04-02', status: 'active'
