@@ -1,35 +1,111 @@
-# CBC/CBE document extraction pipeline
+# CBC/CBE document acquisition, extraction and human review
 
 ## Source-of-truth rules
 
-The Kenyan CBC/CBE curriculum structure and learning outcomes must come from current official KICD curriculum designs and addenda. The KICD catalogue and approved supplementary-material lists are not interchangeable: a list of approved course books is not itself a curriculum design. Record the exact document title, stage/grade, version, publication date where available, canonical KICD URL, retrieval date, SHA-256 checksum, page/section locator and rights/attribution status.
+Use current official KICD curriculum designs and addenda for the Kenyan CBC/CBE structure and learning outcomes. The KICD catalogue, curriculum design PDFs and approved supplementary-material lists are different source types. An approved textbook list is not itself a curriculum design.
 
-Official starting catalogues:
+Record the exact document title, stage/grade, learning area, edition/version, publication date where available, canonical KICD URL, retrieval date, SHA-256 checksum, page/section locator and rights/attribution status. Do not infer curriculum content from textbooks or fill missing learning outcomes from memory.
 
-- Senior School designs: https://kicd.ac.ke/cbc-materials/curriculum-designs/senior-school-designs/
-- Junior School designs: https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/
-- Regular curriculum designs: https://kicd.ac.ke/cbc-materials/curriculum-designs/regular-curriculum-designs/
-- Approved CBC course materials: https://kicd.ac.ke/cbc-materials/approved-cbc-course-materials/
+Official catalogues:
 
-## Pipeline stages
+- [Regular curriculum designs](https://kicd.ac.ke/cbc-materials/curriculum-designs/).
+- [Lower Primary designs](https://kicd.ac.ke/cbc-materials/lower-primary/).
+- [Upper Primary designs](https://kicd.ac.ke/cbc-materials/curriculum-designs/upper-primary-designs/).
+- [Junior School designs](https://kicd.ac.ke/cbc-materials/curriculum-designs/junior-school-designs/).
+- [Senior School designs](https://kicd.ac.ke/cbc-materials/curriculum-designs/senior-school-designs/).
+- [Approved CBC course materials](https://kicd.ac.ke/cbc-materials/approved-cbc-course-materials/).
 
-1. **Discover** — identify the authoritative design/addendum for a stage, grade and learning area. Store the canonical URL and bibliographic metadata.
-2. **Acquire** — retrieve only from an official source, retain the original file and compute SHA-256. Do not treat a URL or a catalogue listing as proof that a file was downloaded.
-3. **Rights gate** — record licence/permission status and attribution. If reuse rights are unclear, permit metadata and internal review only; do not publish copied text.
-4. **Extract** — extract text and page structure while preserving headings, tables, numbering and page coordinates. Record parser name/version and warnings. OCR is a fallback for image-only pages and must be marked as OCR-derived.
-5. **Normalize** — map only explicit curriculum structures into the import JSON contract: level, learning area, strand/topic, sub-strand, specific learning outcome, suggested learning experience and assessment rubric. Preserve exact page/section locators.
-6. **Validate** — check the source framework/stage, grade-subject offering, sequence, required fields, duplicate codes and source locators. Never invent missing outcomes or infer content from textbooks.
-7. **Stage** — use `npm run curriculum:import-json`. The importer is idempotent by source checksum and parser version, writes drafts, records counts/warnings and does not overwrite existing topics or outcomes.
-8. **Review** — a curriculum reviewer compares every staged item with the cited KICD page/section, checks rights and records corrections. No automatic publication.
-9. **Approve and publish** — only reviewed, rights-cleared content may move into the learner catalogue. Retain version history and provenance.
+## Grade-level subject offering catalogue
 
-## Existing implementation
+Teacher allocations now reference a `curriculum_level_subjects` row, not a manually typed subject name. The grade-level catalogue is seeded from the KICD catalogue references above and records the verification date, grade/subject locator and official design URL.
 
-- KICD source registry for Early Years, Lower Primary, Upper Primary, Junior School and Senior School.
-- Source provenance fields and SHA-256 import-batch deduplication.
-- Versioned structured JSON import with framework/stage/grade-subject validation, source locators, warnings and draft-only writes for topics, learning outcomes, learning experiences and assessment rubrics. Re-imports append missing records but do not overwrite existing records.
-- Curriculum browser exposes the catalogue and source/import history.
+The current snapshot distinguishes PP1/PP2, Grades 1–3, 4–6, 7–9 and Senior School Grades 10–12. Grade 7–9 and Senior School offerings are mapped from the grade-specific KICD online catalogue. Senior School pathways are STEM, Social Sciences, and Arts & Sports Science. Pathway electives and mathematics options are checked against the class pathway at allocation time. A subject not offered for the class grade is rejected by the API.
 
-## Not yet implemented
+Catalogue entries are a controlled snapshot, not a claim that every learning outcome or pathway selection rule has been completely transcribed. Recheck KICD sources when the catalogue changes. Do not infer that a learner takes every Senior School elective: the school's pathway and learner subject choices remain relevant.
 
-Automated KICD document retrieval, durable original-document storage, PDF/DOCX extraction, OCR, parser orchestration, reviewer assignment, approval/publishing controls and a complete verified topic/outcome dataset. The current importer accepts already-extracted structured JSON; it is not a PDF extractor. Learner-facing API routes return learning experiences and rubrics only after both the record and its parent topic have been approved/published. Do not mark a stage or subject complete until its official designs have been inventoried, extracted, reviewed and rights-checked.
+## Pipeline stages and commands
+
+The commands run in the API workspace and require `DATABASE_URL`. The repository root exposes matching `npm run curriculum:*` scripts.
+
+1. **Discover** links from a registered KICD source. The source UUID comes from `GET /api/v1/curriculum/sources?frameworkId=<framework-uuid>`.
+
+   ```bash
+   npm run curriculum:discover -- <curriculum-source-id>
+   ```
+
+   Discovery reads the source's registered HTTPS KICD catalogue page and stores matching PDF/DOCX/Google Drive document links as `discovered`. It does not claim that a file has been downloaded. Inspect document records with:
+
+   ```sql
+   SELECT id, title, canonical_url, level_id, subject_id, acquisition_status
+   FROM curriculum_documents
+   WHERE source_id = '<source-id>'
+   ORDER BY title;
+   ```
+
+2. **Acquire** one discovered document:
+
+   ```bash
+   npm run curriculum:acquire -- <document-id>
+   ```
+
+   Downloads are limited to HTTPS KICD hosts and Google document hosts linked from the registered KICD catalogue, with redirects revalidated at every hop. Only PDF and DOCX payloads are accepted; maximum file size is 80 MB. The service checks file signatures, stores a UUID-named original in private local storage and records byte size, MIME type and SHA-256.
+
+3. **Extract** the acquired document:
+
+   ```bash
+   npm run curriculum:extract -- <document-id>
+   ```
+
+   PDF text is extracted page by page with PDF.js. DOCX text is extracted with Mammoth. Text is stored in a separate `.txt` file, and extraction runs record parser/version, page count and warnings. For image-only PDF pages, optionally use:
+
+   ```bash
+   npm run curriculum:extract -- <document-id> --ocr
+   ```
+
+   OCR fallback requires locally installed Poppler `pdftoppm` and Tesseract with English language data. OCR is marked in extraction warnings; it is not a substitute for human comparison with the source. OCR is limited to 120 pages per run. The current extractor does not preserve full table layout, images, diagrams or page coordinates; reviewers must verify those against the original.
+
+4. **Review the source document.** A reviewer uses the CampusOS administration console to preview extracted text, check the original KICD document and record a decision. A document cannot be approved for structured import until it has been acquired and fully extracted. Scanned pages with missing text remain in `review_required` until resolved.
+
+5. **Normalize and stage.** A human prepares a structured JSON manifest using only explicitly stated content and exact source locators. Then run:
+
+   ```bash
+   npm run curriculum:import-json -- <source-id> <original-file> <parsed-records.json> <source-version> <parser-version> <document-id>
+   ```
+
+   The importer validates the source framework/stage and grade-subject offering, writes topics, outcomes, learning experiences and assessment rubrics as drafts, preserves existing records and links the batch to the extracted source document. Re-import deduplication uses source checksum and parser version.
+
+6. **Review and publish.** A curriculum reviewer checks the staged batch against the original source, records a decision and publishes only if the source and document reuse-rights status are explicitly `open_license`. A KICD page being publicly viewable does not establish an open licence. If reuse rights are unknown, `public_metadata_only` or `permission_required`, the content cannot be published. Rejection keeps topics unpublished and marks imported child records rejected; changes requested leaves the batch in review.
+
+## Private storage and access control
+
+Set `CURRICULUM_STORAGE_DIR` to a private, backed-up directory outside the web root. The default is `.data/curriculum` relative to the API workspace. The directory is ignored by Git; never commit source PDFs, DOCX files or extracted text. Restrict filesystem access to the API operator and authorized curriculum reviewers.
+
+The database stores document metadata and storage keys, not the original binary. Back up the database and the private document directory together. A missing local file makes its acquisition/extraction record incomplete.
+
+## Reviewer provisioning
+
+Only accounts explicitly listed in `curriculum_reviewers` and holding the school administrator role can use the review endpoints. Provision the initial reviewer through a controlled database migration or operator-approved SQL, for example:
+
+```sql
+INSERT INTO curriculum_reviewers (user_id, granted_by, is_active)
+SELECT id, id, true
+FROM users
+WHERE email = lower('<approved-reviewer-email>') AND role = 'admin'
+ON CONFLICT (user_id) DO UPDATE SET is_active = true;
+```
+
+Do not grant reviewer status to every school administrator. The review ledger records source-rights decisions, document decisions and batch decisions with reviewer identity and notes.
+
+## Review APIs
+
+- `GET /api/v1/admin/curriculum/review-queue`
+- `GET /api/v1/admin/curriculum/documents/:documentId/preview`
+- `POST /api/v1/admin/curriculum/documents/:documentId/review`
+- `PATCH /api/v1/admin/curriculum/sources/:sourceId/rights`
+- `POST /api/v1/admin/curriculum/import-batches/:batchId/review`
+
+The source-rights endpoint requires an HTTPS evidence URL and review notes. It records an auditable rights attestation; reviewers must only mark `open_license` when the cited evidence actually permits the intended reuse.
+
+## Current limitations
+
+The pipeline discovers document links and acquires PDF/DOCX files from the registered KICD catalogues, extracts text and provides a human review/publish gate. It does not automatically produce correct structured curriculum JSON, understand all complex tables/diagrams, resolve legal permissions or guarantee complete coverage of all KICD learning areas. Curriculum content must remain unpublished until verified against the exact official design and reuse rights are confirmed.
