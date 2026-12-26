@@ -289,6 +289,16 @@ if (!enabled) {
     assert.equal(imported.rows[0].source_id, source.rows[0].id);
     assert.equal(imported.rows[0].source_locator, 'Senior School Geography design, page 22');
     assert.equal(imported.rows[0].import_batch_id, staged.batchId);
+    const draftExperiencesHidden = await app.inject({ method: 'GET',
+      url: `/api/v1/curriculum/topics/${imported.rows[0].id}/learning-experiences`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    const draftRubricsHidden = await app.inject({ method: 'GET',
+      url: `/api/v1/curriculum/topics/${imported.rows[0].id}/assessment-rubrics`,
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(draftExperiencesHidden.statusCode, 200);
+    assert.deepEqual(draftExperiencesHidden.json().learningExperiences, []);
+    assert.equal(draftRubricsHidden.statusCode, 200);
+    assert.deepEqual(draftRubricsHidden.json().assessmentRubrics, []);
 
     const duplicate = await stageCurriculumImport(pool, payload);
     assert.equal(duplicate.duplicate, true);
@@ -312,6 +322,8 @@ if (!enabled) {
     assert.equal(reparse.recordCounts.topicsSkipped, 1);
     assert.equal(reparse.recordCounts.outcomesInserted, 1);
     assert.equal(reparse.recordCounts.outcomesSkipped, 1);
+    assert.equal(reparse.recordCounts.learningExperiencesSkipped, 1);
+    assert.equal(reparse.recordCounts.assessmentRubricsSkipped, 1);
     const importedOutcomes = await pool.query('SELECT code FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence', [imported.rows[0].id]);
     assert.deepEqual(importedOutcomes.rows.map((row) => row.code), ['OUTCOME-1', 'OUTCOME-2']);
     const experiences = await pool.query('SELECT code, status, source_locator FROM curriculum_learning_experiences WHERE topic_id = $1', [imported.rows[0].id]);
