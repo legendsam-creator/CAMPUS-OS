@@ -30,6 +30,7 @@ jobs:
             node --check apps/api/src/server.mjs
             node --check apps/api/src/seed.mjs
             node --check apps/api/src/curriculum-import.mjs
+            node --check apps/api/scripts/import-curriculum-json.mjs
             node --check apps/api/test/vertical-slice.test.mjs
       - run:
           name: Wait for PostgreSQL to accept SQL queries
