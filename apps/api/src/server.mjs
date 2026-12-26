@@ -497,7 +497,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         `INSERT INTO school_terms (id, school_id, academic_year_id, name, sequence, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING id, academic_year_id AS "academicYearId", name, sequence,
-                   to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status`
+                   to_char(start_date, 'YYYY-MM-DD') AS "startDate", to_char(end_date, 'YYYY-MM-DD') AS "endDate", status`,
         [id, request.user.schoolId, request.params.academicYearId, name.trim(), sequence, startDate, endDate, status]
       );
       await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
