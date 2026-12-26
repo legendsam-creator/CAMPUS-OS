@@ -746,6 +746,20 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         WHERE id = $5`, [request.body.licenseStatus, evidence.href, request.body.notes, request.user.sub, request.params.sourceId]);
       await client.query('UPDATE curriculum_documents SET rights_status = $1, updated_at = now() WHERE source_id = $2',
         [request.body.licenseStatus === 'public_metadata_only' ? 'metadata_only' : request.body.licenseStatus, request.params.sourceId]);
+      if (request.body.licenseStatus !== 'open_license') {
+        const approved = await client.query(
+          "SELECT id FROM curriculum_import_batches WHERE source_id = $1 AND status = 'approved' FOR UPDATE",
+          [request.params.sourceId]
+        );
+        const batchIds = approved.rows.map((row) => row.id);
+        if (batchIds.length) {
+          await client.query("UPDATE curriculum_topics SET status = 'draft' WHERE import_batch_id = ANY($1::uuid[])", [batchIds]);
+          await client.query("UPDATE curriculum_outcomes SET status = 'draft' WHERE import_batch_id = ANY($1::uuid[])", [batchIds]);
+          await client.query("UPDATE curriculum_learning_experiences SET status = 'draft' WHERE import_batch_id = ANY($1::uuid[])", [batchIds]);
+          await client.query("UPDATE curriculum_assessment_rubrics SET status = 'draft' WHERE import_batch_id = ANY($1::uuid[])", [batchIds]);
+          await client.query("UPDATE curriculum_import_batches SET status = 'needs_review', completed_at = NULL WHERE id = ANY($1::uuid[])", [batchIds]);
+        }
+      }
       await client.query('INSERT INTO curriculum_reviews (id, source_id, reviewer_id, decision, notes) VALUES ($1, $2, $3, $4, $5)',
         [randomUUID(), request.params.sourceId, request.user.sub, decision, `${request.body.notes}\nEvidence: ${evidence.href}`]);
       await client.query('COMMIT');
