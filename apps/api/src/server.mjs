@@ -458,8 +458,8 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       [request.params.academicYearId, request.user.schoolId]
     );
     if (!year.rowCount) return safeError(reply, 404, 'Academic year not found in this school.', 'ACADEMIC_YEAR_NOT_FOUND');
-    if (startDate < year.rows[0].start_date.toISOString().slice(0, 10) ||
-        endDate > year.rows[0].end_date.toISOString().slice(0, 10)) {
+    if (startDate < String(year.rows[0].start_date).slice(0, 10) ||
+        endDate > String(year.rows[0].end_date).slice(0, 10)) {
       return safeError(reply, 400, 'Term dates must fall within the selected academic year.', 'TERM_OUTSIDE_ACADEMIC_YEAR');
     }
     if (status === 'active' && year.rows[0].status !== 'active') {
