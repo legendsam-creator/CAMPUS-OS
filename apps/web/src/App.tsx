@@ -610,6 +610,14 @@ function AdminWorkspace({ token }: { token: string }) {
     finally { setBusy(false); }
   };
 
+  const updateClassPathway = async (targetClassId: string, pathwayId: string) => {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api(`/admin/classes/${targetClassId}/pathway`, token, { method: 'PATCH', body: JSON.stringify({ pathwayId: pathwayId || null }) });
+      setMessage('Class pathway updated.'); await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Class pathway could not be updated.'); }
+    finally { setBusy(false); }
+  };
   const createClass = async () => {
     if (!className.trim() || !grade.trim()) { setError('Enter a class name and grade.'); return; }
     setBusy(true); setError(''); setMessage('');
@@ -656,7 +664,7 @@ function AdminWorkspace({ token }: { token: string }) {
         {Number(grade.replace("Grade ","")) >= 10 && <label>Senior School pathway<select value={newClassPathwayId} onChange={(e) => setNewClassPathwayId(e.target.value)}><option value="">Select pathway (required for pathway electives)</option>{pathways.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
         <button className="button button-primary" disabled={busy} onClick={createClass}>Create class</button>
         <h3 className="admin-subheading">Classes</h3>
-        {classes.length ? classes.map((item) => <div className="admin-list-row" key={item.id}><b>{item.name}</b><span>{item.grade}</span></div>) : <p className="muted tiny">No classes created yet.</p>}
+        {classes.length ? classes.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.name}</b><small>{item.grade}{item.pathwayCode ? ` · ${item.pathwayCode}` : ""}</small></div>{Number(item.grade.replace("Grade ","")) >= 10 && <select aria-label={`Pathway for ${item.name}`} value={item.pathwayId ?? ""} disabled={busy} onChange={(e) => updateClassPathway(item.id, e.target.value)}><option value="">No pathway selected</option>{pathways.map((pathway)=><option key={pathway.id} value={pathway.id}>{pathway.name}</option>)}</select>}</div>) : <p className="muted tiny">No classes created yet.</p>}
       </section>
       <section className="admin-panel">
         <div className="eyebrow">SCHOOL ACCOUNTS</div><h2>Create an account</h2>
