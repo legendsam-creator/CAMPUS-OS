@@ -476,8 +476,8 @@ if (!enabled) {
       [seniorSource.rows[0].id, topicId]
     );
     await pool.query(
-      `INSERT INTO curriculum_outcomes (id, topic_id, code, description, sequence, source_id, source_locator, source_version)
-       VALUES ($1, $2, 'OUTCOME-1', 'Explain a geographical concept using evidence.', 1, $3, 'Senior School Geography design, page 15', 'KICD design reference')`,
+      `INSERT INTO curriculum_outcomes (id, topic_id, code, description, sequence, source_id, source_locator, source_version, status)
+       VALUES ($1, $2, 'OUTCOME-1', 'Explain a geographical concept using evidence.', 1, $3, 'Senior School Geography design, page 15', 'KICD design reference', 'published')`,
       [randomUUID(), topicId, seniorSource.rows[0].id]
     );
     await pool.query("UPDATE curriculum_subjects SET description = 'School-reviewed subject description' WHERE id = $1", [geography.rows[0].id]);
@@ -795,7 +795,7 @@ if (!enabled) {
     assert.equal(teacherCannotReadStudentSchedule.statusCode, 403);
     const studentDenied = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
       headers: { authorization: `Bearer ${studentToken}` },
-      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'SCIENCE', subjectName: 'Science' } });
+      payload: { classId: IDS.class, teacherId: IDS.teacher, subjectId: coreMath.subjectId } });
     assert.equal(studentDenied.statusCode, 403);
   });
 
