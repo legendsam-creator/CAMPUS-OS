@@ -64,7 +64,7 @@ Run with the original acquired source file, not the extracted text file, so the 
 npm run curriculum:import-json -- <source-id> <original-source-file> <parsed-records.json> <source-version> <parser-version> <document-id>
 ```
 
-The optional document ID binds the import batch to a record whose source matches and whose acquisition and extraction are complete. The command applies migrations, validates the manifest and stages all records in one transaction.
+The document ID binds the import batch to a record whose source matches and whose acquisition and extraction are complete. It may be omitted only when staging an isolated draft for internal testing; batches without a linked document cannot be approved or published. The command applies migrations, validates the manifest and stages all records in one transaction.
 
 ## Safeguards
 
