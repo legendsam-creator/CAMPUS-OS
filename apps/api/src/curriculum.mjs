@@ -280,7 +280,6 @@ export async function seedCurriculum(pool) {
            ON CONFLICT (level_id, subject_id) DO UPDATE SET
              offering_type = EXCLUDED.offering_type,
              official_design_url = EXCLUDED.official_design_url,
-             notes = EXCLUDED.notes,
              catalogue_status = EXCLUDED.catalogue_status,
              catalogue_version = EXCLUDED.catalogue_version,
              source_locator = EXCLUDED.source_locator`,
