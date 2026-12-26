@@ -36,8 +36,8 @@ else {
   let runId;
   try {
     await applyMigrations(pool);
-    const found = await pool.query(\`SELECT id, storage_key, mime_type, title, acquisition_status, metadata
-      FROM curriculum_documents WHERE id = $1\`, [documentId]);
+    const found = await pool.query(`SELECT id, storage_key, mime_type, title, acquisition_status, metadata
+      FROM curriculum_documents WHERE id = $1`, [documentId]);
     if (!found.rowCount) throw new Error('Curriculum document was not found.');
     const doc = found.rows[0];
     if (doc.acquisition_status !== 'acquired' || !doc.storage_key) throw new Error('Acquire the official source document before extraction.');
@@ -60,8 +60,8 @@ else {
 
     const extension = extname(doc.storage_key).toLowerCase();
     runId = randomUUID();
-    await pool.query(\`INSERT INTO curriculum_extraction_runs (id, document_id, parser_name, parser_version, status)
-      VALUES ($1, $2, $3, $4, 'running')\`, [runId, documentId, parserName, parserVersion]);
+    await pool.query(`INSERT INTO curriculum_extraction_runs (id, document_id, parser_name, parser_version, status)
+      VALUES ($1, $2, $3, $4, 'running')`, [runId, documentId, parserName, parserVersion]);
     let pages = [], pageCount = null, warnings = [], usedOcr = false;
     if (extension === '.pdf' || doc.mime_type === 'application/pdf') {
       const result = await extractPdf(bytes); pages = result.pages; pageCount = result.pageCount;
@@ -84,7 +84,7 @@ else {
             for (const name of await readdir(tempDir)) if (name.endsWith('.png')) await rm(join(tempDir, name), { force: true });
           }
           if (emptyPages.length > 120) warnings.push('OCR was limited to the first 120 pages requiring OCR.');
-        } catch (error) { warnings.push(\`OCR unavailable or failed; install Poppler pdftoppm and Tesseract to process scanned pages: \${error.message}\`); }
+        } catch (error) { warnings.push(`OCR unavailable or failed; install Poppler pdftoppm and Tesseract to process scanned pages: ${error.message}`); }
         finally { await rm(tempDir, { recursive: true, force: true }); }
       }
       if (pages.some((page) => page.text.length < 20)) warnings.push('One or more pages contain little or no extractable text; manual review or OCR is required.');
@@ -95,16 +95,16 @@ else {
       pageCount = null;
     } else { throw new Error('Only acquired PDF and DOCX documents can be extracted.'); }
 
-    const extractedText = pages.map((page) => \`\\n\\n--- PAGE \${page.pageNumber} ---\\n\${page.text}\`).join('\\n').trim();
+    const extractedText = pages.map((page) => `\\n\\n--- PAGE ${page.pageNumber} ---\\n${page.text}`).join('\\n').trim();
     if (!extractedText) warnings.push('No readable text was extracted.');
-    const textKey = \`\${documentId}.extracted.txt\`;
+    const textKey = `${documentId}.extracted.txt`;
     const storageDir = resolve(process.env.CURRICULUM_STORAGE_DIR || '.data/curriculum');
     await mkdir(storageDir, { recursive: true });
     await writeFile(join(storageDir, textKey), extractedText, { mode: 0o600 });
     const needsReview = !extractedText || pages.some((page) => page.text.length < 20);
-    await pool.query(\`UPDATE curriculum_extraction_runs SET status = $1, extracted_text_key = $2, page_count = $3, warnings = $4::jsonb, completed_at = now() WHERE id = $5\`,
+    await pool.query(`UPDATE curriculum_extraction_runs SET status = $1, extracted_text_key = $2, page_count = $3, warnings = $4::jsonb, completed_at = now() WHERE id = $5`,
       [needsReview ? 'needs_ocr' : 'completed', textKey, pageCount, JSON.stringify(warnings), runId]);
-    await pool.query(\`UPDATE curriculum_documents SET extraction_status = $1, extracted_text_key = $2, parser_name = $3, parser_version = $4, warnings = $5::jsonb, updated_at = now() WHERE id = $6\`,
+    await pool.query(`UPDATE curriculum_documents SET extraction_status = $1, extracted_text_key = $2, parser_name = $3, parser_version = $4, warnings = $5::jsonb, updated_at = now() WHERE id = $6`,
       [needsReview ? 'review_required' : 'extracted', textKey, parserName, parserVersion, JSON.stringify(warnings), documentId]);
 
     let supabaseExtraction = null;
@@ -124,8 +124,8 @@ else {
       needsReview, supabaseExtraction, warnings
     }, null, 2) + '\n');
   } catch (error) {
-    if (runId) await pool.query(\`UPDATE curriculum_extraction_runs SET status = 'failed', warnings = $1::jsonb, completed_at = now() WHERE id = $2\`, [JSON.stringify([error.message]), runId]).catch(() => {});
+    if (runId) await pool.query(`UPDATE curriculum_extraction_runs SET status = 'failed', warnings = $1::jsonb, completed_at = now() WHERE id = $2`, [JSON.stringify([error.message]), runId]).catch(() => {});
     await pool.query("UPDATE curriculum_documents SET extraction_status = 'failed', warnings = jsonb_build_array($1::text), updated_at = now() WHERE id = $2", [error.message, documentId]).catch(() => {});
-    process.stderr.write(\`Curriculum extraction failed: \${error.message}\n\`); process.exitCode = 1;
+    process.stderr.write(`Curriculum extraction failed: ${error.message}\n`); process.exitCode = 1;
   } finally { await pool.end(); }
 }
