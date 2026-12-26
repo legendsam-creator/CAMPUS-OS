@@ -703,6 +703,8 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
         metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('rightsReview', jsonb_build_object(
           'evidenceUrl', $2::text, 'notes', $3::text, 'reviewerId', $4::text, 'reviewedAt', now())), updated_at = now()
         WHERE id = $5`, [request.body.licenseStatus, evidence.href, request.body.notes, request.user.sub, request.params.sourceId]);
+      await client.query('UPDATE curriculum_documents SET rights_status = $1, updated_at = now() WHERE source_id = $2',
+        [request.body.licenseStatus === 'public_metadata_only' ? 'metadata_only' : request.body.licenseStatus, request.params.sourceId]);
       await client.query('INSERT INTO curriculum_reviews (id, source_id, reviewer_id, decision, notes) VALUES ($1, $2, $3, $4, $5)',
         [randomUUID(), request.params.sourceId, request.user.sub, decision, `${request.body.notes}\nEvidence: ${evidence.href}`]);
       await client.query('COMMIT');
