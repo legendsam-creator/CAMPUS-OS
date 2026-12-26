@@ -268,6 +268,117 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
 
 
 
+  app.post(`${apiPrefix}/teacher/attendance`, {
+    preHandler: [authenticate, teacherOnly],
+    schema: { body: { type: 'object', required: ['attendanceDate', 'records'], additionalProperties: false,
+      properties: {
+        attendanceDate: { type: 'string', format: 'date' },
+        records: { type: 'array', minItems: 1, maxItems: 200, items: {
+          type: 'object', required: ['studentId', 'status'], additionalProperties: false,
+          properties: {
+            studentId: { type: 'string', format: 'uuid' },
+            status: { type: 'string', enum: ['present', 'absent', 'late', 'excused'] },
+            note: { type: 'string', maxLength: 500 }
+          }
+        } }
+      } } }
+  }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const { attendanceDate, records } = request.body;
+    const studentIds = records.map((record) => record.studentId);
+    if (new Set(studentIds).size !== studentIds.length) {
+      return safeError(reply, 400, 'Each learner may appear only once in an attendance submission.', 'DUPLICATE_STUDENT');
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const roster = await client.query(
+        `SELECT id FROM users WHERE school_id = $1 AND class_id = $2 AND role = 'student' AND is_active = true`,
+        [request.user.schoolId, request.user.classId]
+      );
+      const allowed = new Set(roster.rows.map((row) => row.id));
+      if (studentIds.some((id) => !allowed.has(id))) {
+        await client.query('ROLLBACK');
+        return safeError(reply, 400, 'Attendance contains a learner outside your assigned class roster.', 'INVALID_CLASS_ROSTER');
+      }
+      const sessionId = randomUUID();
+      const session = await client.query(
+        `INSERT INTO attendance_sessions (id, school_id, class_id, attendance_date, created_by)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (school_id, class_id, attendance_date)
+         DO UPDATE SET updated_at = now()
+         RETURNING id, to_char(attendance_date, 'YYYY-MM-DD') AS "attendanceDate"`,
+        [sessionId, request.user.schoolId, request.user.classId, attendanceDate, request.user.sub]
+      );
+      const actualSessionId = session.rows[0].id;
+      for (const record of records) {
+        await client.query(
+          `INSERT INTO attendance_records
+             (id, school_id, class_id, session_id, student_id, status, note, marked_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (session_id, student_id)
+           DO UPDATE SET status = EXCLUDED.status, note = EXCLUDED.note,
+                         marked_by = EXCLUDED.marked_by, marked_at = now()`,
+          [randomUUID(), request.user.schoolId, request.user.classId, actualSessionId,
+            record.studentId, record.status, record.note ?? null, request.user.sub]
+        );
+      }
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
+        type: 'attendance.recorded', entityType: 'attendance_session', entityId: actualSessionId,
+        details: { attendanceDate, recordsSubmitted: records.length } });
+      const summary = await client.query(
+        `SELECT status, count(*)::int AS count FROM attendance_records
+         WHERE session_id = $1 GROUP BY status ORDER BY status`,
+        [actualSessionId]
+      );
+      await client.query('COMMIT');
+      return reply.code(200).send({ session: { id: actualSessionId, attendanceDate: session.rows[0].attendanceDate },
+        summary: summary.rows, recordsSubmitted: records.length });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      request.log.error(error);
+      return safeError(reply, 500, 'Attendance could not be saved. Retry the submission.', 'ATTENDANCE_SAVE_FAILED');
+    } finally {
+      client.release();
+    }
+  });
+
+  app.get(`${apiPrefix}/teacher/attendance`, {
+    preHandler: [authenticate, teacherOnly],
+    schema: { querystring: { type: 'object', additionalProperties: false,
+      properties: { attendanceDate: { type: 'string', format: 'date' } } } }
+  }, async (request, reply) => {
+    if (!request.user.classId) return safeError(reply, 403, 'Teacher account has no assigned class.', 'CLASS_NOT_ASSIGNED');
+    const result = await pool.query(
+      `SELECT s.id AS "sessionId", to_char(s.attendance_date, 'YYYY-MM-DD') AS "attendanceDate",
+              r.student_id AS "studentId", u.display_name AS "studentName",
+              r.status, r.note, r.marked_at AS "markedAt"
+       FROM attendance_sessions s
+       JOIN attendance_records r ON r.session_id = s.id
+       JOIN users u ON u.id = r.student_id
+       WHERE s.school_id = $1 AND s.class_id = $2
+         AND ($3::date IS NULL OR s.attendance_date = $3::date)
+       ORDER BY s.attendance_date DESC, u.display_name`,
+      [request.user.schoolId, request.user.classId, request.query.attendanceDate ?? null]
+    );
+    return { records: result.rows };
+  });
+
+  app.get(`${apiPrefix}/student/attendance`, {
+    preHandler: [authenticate, studentOnly]
+  }, async (request) => {
+    const result = await pool.query(
+      `SELECT s.id AS "sessionId", to_char(s.attendance_date, 'YYYY-MM-DD') AS "attendanceDate",
+              r.status, r.note, r.marked_at AS "markedAt"
+       FROM attendance_records r
+       JOIN attendance_sessions s ON s.id = r.session_id
+       WHERE r.school_id = $1 AND r.student_id = $2
+       ORDER BY s.attendance_date DESC LIMIT 180`,
+      [request.user.schoolId, request.user.sub]
+    );
+    return { records: result.rows };
+  });
+
   app.get(`${apiPrefix}/curriculum/sources`, {
     preHandler: [authenticate],
     schema: { querystring: { type: 'object', additionalProperties: false,
