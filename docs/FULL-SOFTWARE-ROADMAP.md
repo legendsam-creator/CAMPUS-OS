@@ -86,7 +86,7 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 ### P1 — School administration and identity
 - Admin workspace and secure account/class/subject management.
 - Staff and learner lifecycle, recovery and session controls.
-- Academic year, term and timetable foundations.
+- School-scoped academic-year and term management, including active-period constraints, term date validation, overlap prevention and audit events. Timetable and staff allocation remain separate work.
 - Audit and school configuration.
 
 ### P2 — Complete teaching and learning workflows
