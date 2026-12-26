@@ -2,8 +2,9 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { createPool } from '../src/db.mjs';
-import { seedDemoData } from '../src/seed.mjs';
+import { IDS, seedDemoData } from '../src/seed.mjs';
 import { buildApp } from '../src/server.mjs';
 
 const enabled = Boolean(process.env.DATABASE_URL);
@@ -11,8 +12,21 @@ let pool;
 let app;
 let studentToken;
 let teacherToken;
+let secondStudentToken;
+let secondTeacherToken;
 let createdSubmissionId;
 const testClientId = randomUUID();
+const secondTenant = {
+  schoolId: randomUUID(),
+  classId: randomUUID(),
+  studentId: randomUUID(),
+  teacherId: randomUUID(),
+  resourceId: randomUUID(),
+  assignmentId: randomUUID(),
+  studentEmail: `student-${randomUUID()}@tenant-two.test`,
+  teacherEmail: `teacher-${randomUUID()}@tenant-two.test`,
+  password: 'CampusOS-Second-Tenant-Test-Only-2026!'
+};
 
 if (!enabled) {
   test('CampusOS API integration tests (requires DATABASE_URL)', { skip: 'Start the PostgreSQL service and set DATABASE_URL.' }, () => {});
@@ -22,20 +36,66 @@ if (!enabled) {
     const sql = await fs.readFile(new URL('../migrations/001_initial.sql', import.meta.url), 'utf8');
     await pool.query(sql);
     await seedDemoData(pool);
+
+    const [secondStudentHash, secondTeacherHash] = await Promise.all([
+      bcrypt.hash(secondTenant.password, 4),
+      bcrypt.hash(secondTenant.password, 4)
+    ]);
+    await pool.query(
+      'INSERT INTO schools (id, name, slug) VALUES ($1, $2, $3)',
+      [secondTenant.schoolId, 'CampusOS Tenant Isolation Test School', `tenant-test-${secondTenant.schoolId}`]
+    );
+    await pool.query(
+      'INSERT INTO classes (id, school_id, name, grade) VALUES ($1, $2, $3, $4)',
+      [secondTenant.classId, secondTenant.schoolId, 'Grade 10B', 'Grade 10']
+    );
+    await pool.query(
+      `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
+       VALUES ($1, $2, $3, 'Tenant Two Student', $4, $5, 'student')`,
+      [secondTenant.studentId, secondTenant.schoolId, secondTenant.classId, secondTenant.studentEmail, secondStudentHash]
+    );
+    await pool.query(
+      `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
+       VALUES ($1, $2, $3, 'Tenant Two Teacher', $4, $5, 'teacher')`,
+      [secondTenant.teacherId, secondTenant.schoolId, secondTenant.classId, secondTenant.teacherEmail, secondTeacherHash]
+    );
+    await pool.query(
+      `INSERT INTO resources (id, school_id, class_id, title, subject, content, version, is_published)
+       VALUES ($1, $2, $3, 'Tenant Two Resource', 'Science', 'Private tenant fixture.', 1, true)`,
+      [secondTenant.resourceId, secondTenant.schoolId, secondTenant.classId]
+    );
+    await pool.query(
+      `INSERT INTO assignments (id, school_id, class_id, title, instructions, status, created_by)
+       VALUES ($1, $2, $3, 'Tenant Two Assignment', 'Tenant isolation fixture.', 'published', $4)`,
+      [secondTenant.assignmentId, secondTenant.schoolId, secondTenant.classId, secondTenant.teacherId]
+    );
+
     app = await buildApp({ pool, jwtSecret: process.env.JWT_SECRET ?? 'test-jwt-secret-that-is-at-least-thirty-two-characters',
       receiptSigningSecret: process.env.RECEIPT_SIGNING_SECRET ?? 'test-receipt-secret-that-is-at-least-thirty-two-characters' });
-    const studentLogin = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
-      email: process.env.DEMO_STUDENT_EMAIL ?? 'student@campusos.demo',
-      password: process.env.DEMO_STUDENT_PASSWORD ?? 'CampusStudent-Demo-Only-2026!'
-    }});
-    const teacherLogin = await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
-      email: process.env.DEMO_TEACHER_EMAIL ?? 'teacher@campusos.demo',
-      password: process.env.DEMO_TEACHER_PASSWORD ?? 'CampusTeacher-Demo-Only-2026!'
-    }});
+    const [studentLogin, teacherLogin, secondStudentLogin, secondTeacherLogin] = await Promise.all([
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: process.env.DEMO_STUDENT_EMAIL ?? 'student@campusos.demo',
+        password: process.env.DEMO_STUDENT_PASSWORD ?? 'CampusStudent-Demo-Only-2026!'
+      }}),
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: process.env.DEMO_TEACHER_EMAIL ?? 'teacher@campusos.demo',
+        password: process.env.DEMO_TEACHER_PASSWORD ?? 'CampusTeacher-Demo-Only-2026!'
+      }}),
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: secondTenant.studentEmail, password: secondTenant.password
+      }}),
+      app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: {
+        email: secondTenant.teacherEmail, password: secondTenant.password
+      }})
+    ]);
     assert.equal(studentLogin.statusCode, 200);
     assert.equal(teacherLogin.statusCode, 200);
+    assert.equal(secondStudentLogin.statusCode, 200);
+    assert.equal(secondTeacherLogin.statusCode, 200);
     studentToken = studentLogin.json().token;
     teacherToken = teacherLogin.json().token;
+    secondStudentToken = secondStudentLogin.json().token;
+    secondTeacherToken = secondTeacherLogin.json().token;
   });
 
   after(async () => {
@@ -60,7 +120,7 @@ if (!enabled) {
   });
 
   test('submission sync is idempotent and returns a signed server receipt', async () => {
-    const assignmentId = '50000000-0000-4000-8000-000000000001';
+    const assignmentId = IDS.assignment;
     const payload = { clientSubmissionId: testClientId, assignmentId, content: 'Balanced forces are equal in size and opposite in direction.', submittedAt: new Date().toISOString() };
     const first = await app.inject({ method: 'POST', url: '/api/v1/student/submissions', headers: {
       authorization: `Bearer ${studentToken}`, 'idempotency-key': testClientId }, payload });
@@ -93,5 +153,50 @@ if (!enabled) {
       headers: { authorization: `Bearer ${studentToken}` }, payload: { score: 100, feedback: 'unauthorised' }});
     assert.equal(inbox.statusCode, 403);
     assert.equal(mark.statusCode, 403);
+  });
+
+  test('school boundaries isolate resources, assignments, notes, submissions and marking', async () => {
+    const [primaryResources, secondResources, primaryAssignments, secondAssignments] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/student/resources', headers: { authorization: `Bearer ${studentToken}` }}),
+      app.inject({ method: 'GET', url: '/api/v1/student/resources', headers: { authorization: `Bearer ${secondStudentToken}` }}),
+      app.inject({ method: 'GET', url: '/api/v1/student/assignments', headers: { authorization: `Bearer ${studentToken}` }}),
+      app.inject({ method: 'GET', url: '/api/v1/student/assignments', headers: { authorization: `Bearer ${secondStudentToken}` }})
+    ]);
+    assert.deepEqual(primaryResources.json().resources.map((item) => item.id), [IDS.resource]);
+    assert.deepEqual(secondResources.json().resources.map((item) => item.id), [secondTenant.resourceId]);
+    assert.deepEqual(primaryAssignments.json().assignments.map((item) => item.id), [IDS.assignment]);
+    assert.deepEqual(secondAssignments.json().assignments.map((item) => item.id), [secondTenant.assignmentId]);
+
+    const clientNoteId = randomUUID();
+    const noteWrite = await app.inject({ method: 'POST', url: '/api/v1/student/notes', headers: { authorization: `Bearer ${secondStudentToken}` },
+      payload: { clientNoteId, title: 'Tenant two private note', content: 'This note belongs to tenant two.' }});
+    assert.equal(noteWrite.statusCode, 200);
+    const [primaryNotes, secondNotes] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/student/notes', headers: { authorization: `Bearer ${studentToken}` }}),
+      app.inject({ method: 'GET', url: '/api/v1/student/notes', headers: { authorization: `Bearer ${secondStudentToken}` }})
+    ]);
+    assert.equal(primaryNotes.json().notes.some((item) => item.clientNoteId === clientNoteId), false);
+    assert.equal(secondNotes.json().notes.some((item) => item.clientNoteId === clientNoteId), true);
+
+    const clientSubmissionId = randomUUID();
+    const secondSubmission = await app.inject({ method: 'POST', url: '/api/v1/student/submissions', headers: {
+      authorization: `Bearer ${secondStudentToken}`, 'idempotency-key': clientSubmissionId
+    }, payload: { clientSubmissionId, assignmentId: secondTenant.assignmentId,
+      content: 'Tenant two submission fixture.', submittedAt: new Date().toISOString() }});
+    assert.equal(secondSubmission.statusCode, 201);
+    const secondSubmissionId = secondSubmission.json().submission.id;
+    const [primaryInbox, secondInbox] = await Promise.all([
+      app.inject({ method: 'GET', url: '/api/v1/teacher/submissions', headers: { authorization: `Bearer ${teacherToken}` }}),
+      app.inject({ method: 'GET', url: '/api/v1/teacher/submissions', headers: { authorization: `Bearer ${secondTeacherToken}` }})
+    ]);
+    assert.equal(primaryInbox.json().submissions.some((item) => item.id === secondSubmissionId), false);
+    assert.equal(secondInbox.json().submissions.some((item) => item.id === secondSubmissionId), true);
+
+    const blockedMark = await app.inject({ method: 'PATCH', url: `/api/v1/teacher/submissions/${secondSubmissionId}/mark`,
+      headers: { authorization: `Bearer ${teacherToken}` }, payload: { score: 8, feedback: 'Wrong school.' }});
+    assert.equal(blockedMark.statusCode, 404);
+    const allowedMark = await app.inject({ method: 'PATCH', url: `/api/v1/teacher/submissions/${secondSubmissionId}/mark`,
+      headers: { authorization: `Bearer ${secondTeacherToken}` }, payload: { score: 8, feedback: 'Correct school.' }});
+    assert.equal(allowedMark.statusCode, 200);
   });
 }

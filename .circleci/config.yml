@@ -1,0 +1,59 @@
+version: 2.1
+
+jobs:
+  verify:
+    docker:
+      - image: cimg/node:22.14
+      - image: cimg/postgres:16.6
+        environment:
+          POSTGRES_DB: campusos_test
+          POSTGRES_USER: campusos
+          POSTGRES_PASSWORD: campusos_ci_only
+    working_directory: ~/project
+    resource_class: small
+    environment:
+      DATABASE_URL: postgresql://campusos:campusos_ci_only@127.0.0.1:5432/campusos_test
+      JWT_SECRET: campusos-circleci-jwt-secret-not-for-production-2026
+      RECEIPT_SIGNING_SECRET: campusos-circleci-receipt-secret-not-for-production-2026
+      DEMO_STUDENT_PASSWORD: CampusStudent-CI-Only-2026!
+      DEMO_TEACHER_PASSWORD: CampusTeacher-CI-Only-2026!
+    steps:
+      - checkout
+      - run:
+          name: Install dependencies
+          command: npm install --no-audit --no-fund
+      - run:
+          name: Check JavaScript syntax
+          command: |
+            node --check apps/api/src/index.mjs
+            node --check apps/api/src/server.mjs
+            node --check apps/api/src/seed.mjs
+            node --check apps/api/test/vertical-slice.test.mjs
+      - run:
+          name: Wait for the temporary PostgreSQL service
+          command: |
+            node --input-type=module <<'NODE'
+            import net from 'node:net';
+            const deadline = Date.now() + 60000;
+            while (Date.now() < deadline) {
+              const ready = await new Promise((resolve) => {
+                const socket = net.connect(5432, '127.0.0.1');
+                socket.once('connect', () => { socket.end(); resolve(true); });
+                socket.once('error', () => resolve(false));
+              });
+              if (ready) process.exit(0);
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            throw new Error('PostgreSQL did not become ready within 60 seconds.');
+            NODE
+      - run:
+          name: Run API integration and tenant-isolation tests
+          command: npm run test:api
+      - run:
+          name: Build the web application
+          command: npm run build
+
+workflows:
+  campusos-validation:
+    jobs:
+      - verify
