@@ -25,7 +25,8 @@ if (![sourceId, sourcePath, recordsPath, sourceVersion, parserVersion].every(Boo
       sourceVersion,
       parserVersion,
       records: manifest.records,
-      warnings: manifest.warnings ?? [],\n      documentId: documentId || null
+      warnings: manifest.warnings ?? [],
+      documentId: documentId || null
     });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {
