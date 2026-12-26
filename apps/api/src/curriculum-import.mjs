@@ -67,7 +67,7 @@ export async function stageCurriculumImport(pool, {
   try {
     await client.query('BEGIN');
     const source = await client.query(
-      'SELECT framework_id FROM curriculum_sources WHERE id = $1 FOR SHARE',
+      'SELECT framework_id, stage FROM curriculum_sources WHERE id = $1 FOR SHARE',
       [sourceId]
     );
     if (!source.rowCount) throw new Error('Curriculum source was not found.');
@@ -101,8 +101,8 @@ export async function stageCurriculumImport(pool, {
         `SELECT 1 FROM curriculum_levels l
          JOIN curriculum_subjects s ON s.framework_id = l.framework_id
          JOIN curriculum_level_subjects ls ON ls.level_id = l.id AND ls.subject_id = s.id
-         WHERE l.id = $1 AND s.id = $2 AND l.framework_id = $3`,
-        [topic.levelId, topic.subjectId, source.rows[0].framework_id]
+         WHERE l.id = $1 AND s.id = $2 AND l.framework_id = $3 AND l.stage = $4`,
+        [topic.levelId, topic.subjectId, source.rows[0].framework_id, source.rows[0].stage]
       );
       if (!mapping.rowCount) throw new Error(`Topic ${topic.code} does not match an offered level/subject in the source framework.`);
 
