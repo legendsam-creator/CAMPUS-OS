@@ -67,13 +67,14 @@ CREATE TABLE IF NOT EXISTS curriculum_reviewers (
 
 CREATE TABLE IF NOT EXISTS curriculum_reviews (
   id UUID PRIMARY KEY,
+  source_id UUID REFERENCES curriculum_sources(id) ON DELETE RESTRICT,
   document_id UUID REFERENCES curriculum_documents(id) ON DELETE RESTRICT,
   import_batch_id UUID REFERENCES curriculum_import_batches(id) ON DELETE RESTRICT,
   reviewer_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   decision TEXT NOT NULL CHECK (decision IN ('approved', 'rejected', 'changes_requested')),
   notes TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CHECK (document_id IS NOT NULL OR import_batch_id IS NOT NULL)
+  CHECK (num_nonnulls(source_id, document_id, import_batch_id) = 1)
 );
 CREATE INDEX IF NOT EXISTS curriculum_reviews_batch_idx ON curriculum_reviews(import_batch_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS curriculum_reviews_document_idx ON curriculum_reviews(document_id, created_at DESC);
