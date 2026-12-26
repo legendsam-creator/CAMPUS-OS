@@ -17,6 +17,7 @@ jobs:
       RECEIPT_SIGNING_SECRET: campusos-circleci-receipt-secret-not-for-production-2026
       DEMO_STUDENT_PASSWORD: CampusStudent-CI-Only-2026!
       DEMO_TEACHER_PASSWORD: CampusTeacher-CI-Only-2026!
+      DEMO_ADMIN_PASSWORD: CampusAdmin-CI-Only-2026!
     steps:
       - checkout
       - run:
