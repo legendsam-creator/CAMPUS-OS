@@ -246,6 +246,13 @@ function ActiveTimetable({ token, role, online }: { token: string; role: 'teache
     finally { setLoading(false); }
   }, [online, role, token]);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    void api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token)
+      .then((result) => { if (active) { setIsCurriculumReviewer(true); setReviewDocuments(result.documents); setReviewBatches(result.batches); } })
+      .catch((e) => { if (active) { setIsCurriculumReviewer(false); setReviewDocuments([]); setReviewBatches([]); if (!String(e?.message ?? '').includes('CURRICULUM_REVIEWER_REQUIRED')) setError(e instanceof Error ? e.message : 'Curriculum review queue unavailable.'); } });
+    return () => { active = false; };
+  }, [token]);
   const days = ['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   return <section className="panel">
     <div className="section-heading"><div><div className="eyebrow">ACTIVE TERM</div><h2>{role === 'teacher' ? 'My teaching timetable' : 'My class timetable'}</h2></div><button className="button button-quiet" onClick={refresh} disabled={!online || loading}>Refresh</button></div>
@@ -391,6 +398,8 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
 
 type AdminClass = { id: string; name: string; grade: string; curriculumLevelId?: string | null; curriculumLevelName?: string | null; pathwayId?: string | null; pathwayCode?: string | null };
 type AdminPathway = { id: string; code: string; name: string; description: string };
+type CurriculumReviewDocument = { id: string; title: string; canonicalUrl: string; sourceVersion: string; acquisitionStatus: string; extractionStatus: string; reviewStatus: string; rightsStatus: string; byteSize: number | null; checksumSha256: string | null; warnings: string[]; levelName: string | null; subjectName: string | null; sourceTitle: string };
+type CurriculumReviewBatch = { id: string; sourceId: string; documentId: string | null; sourceSha256: string; sourceVersion: string; parserVersion: string; status: string; recordCounts: Record<string, number>; warnings: string[]; sourceTitle: string; documentTitle: string | null; rightsStatus: string | null; documentReviewStatus: string | null };
 type AdminSubjectOffering = { subjectId: string; code: string; name: string; offeringType: string; officialDesignUrl: string; sourceLocator: string; catalogueVersion: string; pathways: string[] };
 type AdminUser = { id: string; displayName: string; email: string; role: string; className: string | null; isActive: boolean };
 type AdminOverview = { classes: number; users: number; resources: number; assignments: number; submissions: number; academicYears: number; terms: number };
@@ -415,6 +424,11 @@ function AdminWorkspace({ token }: { token: string }) {
   const [pathways, setPathways] = useState<AdminPathway[]>([]);
   const [subjectOfferings, setSubjectOfferings] = useState<AdminSubjectOffering[]>([]);
   const [allocationSubjectId, setAllocationSubjectId] = useState('');
+  const [isCurriculumReviewer, setIsCurriculumReviewer] = useState(false);
+  const [reviewDocuments, setReviewDocuments] = useState<CurriculumReviewDocument[]>([]);
+  const [reviewBatches, setReviewBatches] = useState<CurriculumReviewBatch[]>([]);
+  const [curriculumPreview, setCurriculumPreview] = useState<{ documentId: string; title: string; text: string; truncated: boolean } | null>(null);
+  const [reviewBusyId, setReviewBusyId] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [teacherSubjectAssignments, setTeacherSubjectAssignments] = useState<Array<{ id: string; classId: string; className: string; teacherId: string; teacherName: string; subjectCode: string; subjectName: string }>>([]);
   const [allocationClassId, setAllocationClassId] = useState('');
@@ -488,6 +502,21 @@ function AdminWorkspace({ token }: { token: string }) {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
 
+  const loadCurriculumPreview = async (documentId: string) => {
+    try { const result = await api<{ documentId: string; title: string; text: string; truncated: boolean }>(`/admin/curriculum/documents/${documentId}/preview`, token); setCurriculumPreview(result); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load extracted curriculum text.'); }
+  };
+  const submitCurriculumReview = async (kind: 'document' | 'batch', id: string, decision: 'approved' | 'rejected' | 'changes_requested') => {
+    setReviewBusyId(id); setError(''); setMessage('');
+    try {
+      const route = kind === 'document' ? `/admin/curriculum/documents/${id}/review` : `/admin/curriculum/import-batches/${id}/review`;
+      await api(route, token, { method: 'POST', body: JSON.stringify({ decision, notes: '' }) });
+      setMessage(kind === 'document' ? `Document review: ${decision}.` : `Import batch review: ${decision}.`);
+      const updated = await api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token);
+      setReviewDocuments(updated.documents); setReviewBatches(updated.batches);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Curriculum review decision failed.'); }
+    finally { setReviewBusyId(''); }
+  };
   const createAcademicYear = async () => {
     if (!academicYearName.trim() || !academicYearStart || !academicYearEnd) {
       setError('Enter an academic year name and date range.'); return;
@@ -669,7 +698,7 @@ function AdminWorkspace({ token }: { token: string }) {
         <div>
           <label>Class<select value={allocationClassId} onChange={(e) => setAllocationClassId(e.target.value)}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.grade}</option>)}</select></label>
           <label>Teacher<select value={allocationTeacherId} onChange={(e) => setAllocationTeacherId(e.target.value)}>{users.filter((item) => item.role === 'teacher').map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select></label>
-          <label>KICD grade offering<select value={allocationSubjectId} onChange={(e) => setAllocationSubjectId(e.target.value)}><option value="">Select an offered learning area</option>{subjectOfferings.map((item) => <option key={item.subjectId} value={item.subjectId}>{item.name} · {item.offeringType.replaceAll("_", " ")}{item.pathways.length ? ` · ${item.pathways.join("/")}` : ""}</option>)}</select></label>
+          <label>KICD grade offering<select value={allocationSubjectId} onChange={(e) => setAllocationSubjectId(e.target.value)}><option value="">Select an offered learning area</option>{subjectOfferings.filter((item) => !item.pathways.length || item.pathways.includes(classes.find((entry) => entry.id === allocationClassId)?.pathwayCode ?? '')).map((item) => <option key={item.subjectId} value={item.subjectId}>{item.name} · {item.offeringType.replaceAll("_", " ")}{item.pathways.length ? ` · ${item.pathways.join("/")}` : ""}</option>)}</select></label>
           <p className="muted tiny">{subjectOfferings.length} verified KICD offerings for the selected class grade. Senior School pathway-specific subjects require a matching class pathway.</p>
           <button className="button button-primary" disabled={busy || !classes.length || !users.some((item) => item.role === 'teacher')} onClick={createTeacherSubjectAssignment}>Save allocation</button>
         </div>
@@ -700,6 +729,17 @@ function AdminWorkspace({ token }: { token: string }) {
         </div>
       </div>
     </section>
+    {isCurriculumReviewer && <section className="admin-panel admin-calendar">
+      <div className="eyebrow">KICD CONTENT GOVERNANCE</div><h2>Curriculum document review</h2>
+      <p className="muted tiny">Review source metadata and extracted text before approving an import batch. Publication remains blocked until reuse rights are explicitly recorded as open.</p>
+      <h3 className="admin-subheading">Acquired documents</h3>
+      {reviewDocuments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.levelName ?? 'Grade not mapped'} · {item.subjectName ?? 'Subject not mapped'} · {item.rightsStatus} · {item.extractionStatus}</small></div><div className="attendance-controls"><button className="button button-quiet" onClick={() => loadCurriculumPreview(item.id)}>Preview text</button><button className="button button-quiet" disabled={reviewBusyId === item.id || item.extractionStatus !== 'extracted'} onClick={() => submitCurriculumReview('document', item.id, 'approved')}>Approve document</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('document', item.id, 'changes_requested')}>Request changes</button></div></div>)}
+      {!reviewDocuments.length && <p className="muted tiny">No acquired documents are waiting for review.</p>}
+      {curriculumPreview && <div className="panel"><div className="section-heading"><h3>{curriculumPreview.title}</h3><button className="text-button" onClick={() => setCurriculumPreview(null)}>Close preview</button></div><pre className="curriculum-preview">{curriculumPreview.text}</pre>{curriculumPreview.truncated && <p className="muted tiny">Preview truncated. Review the full extracted text on the controlled school server.</p>}</div>}
+      <h3 className="admin-subheading">Structured import batches</h3>
+      {reviewBatches.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.documentTitle ?? item.sourceTitle}</b><small>{item.sourceVersion} · {item.parserVersion} · rights: {item.rightsStatus ?? 'unknown'} · document review: {item.documentReviewStatus ?? 'not linked'}</small></div><div className="attendance-controls"><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'changes_requested')}>Request changes</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'rejected')}>Reject batch</button><button className="button button-primary" disabled={reviewBusyId === item.id || item.rightsStatus !== 'open_license' || (item.documentId && item.documentReviewStatus !== 'approved')} onClick={() => submitCurriculumReview('batch', item.id, 'approved')}>Approve and publish</button></div></div>)}
+      {!reviewBatches.length && <p className="muted tiny">No structured import batches are waiting for review.</p>}
+    </section>}
     <section className="admin-panel admin-users">
       <div className="section-heading"><div><div className="eyebrow">DIRECTORY</div><h2>School accounts</h2></div><button className="text-button" onClick={refresh}>Refresh</button></div>
       {users.length ? <div className="admin-user-list">{users.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.displayName}</b><small>{item.email}</small></div><span>{item.role} · {item.className ?? 'School-wide'}</span></div>)}</div> : <p className="muted tiny">No accounts available.</p>}
