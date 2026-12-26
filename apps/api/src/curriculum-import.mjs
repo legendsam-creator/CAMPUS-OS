@@ -74,15 +74,15 @@ export async function stageCurriculumImport(pool, {
 
     const createdBatch = await client.query(
       `INSERT INTO curriculum_import_batches
-         (id, source_id, source_sha256, parser_version, status, warnings)
-       VALUES ($1, $2, $3, $4, 'staged', $5::jsonb)
+         (id, source_id, source_sha256, source_version, parser_version, status, warnings)
+       VALUES ($1, $2, $3, $4, $5, 'staged', $6::jsonb)
        ON CONFLICT (source_id, source_sha256, parser_version) DO NOTHING
        RETURNING id`,
-      [batchId, sourceId, sourceSha256, parserVersion, JSON.stringify(warnings)]
+      [batchId, sourceId, sourceSha256, sourceVersion.trim(), parserVersion, JSON.stringify(warnings)]
     );
     if (!createdBatch.rowCount) {
       const existing = await client.query(
-        `SELECT id, status, record_counts FROM curriculum_import_batches
+        `SELECT id, status, source_version, record_counts FROM curriculum_import_batches
          WHERE source_id = $1 AND source_sha256 = $2 AND parser_version = $3`,
         [sourceId, sourceSha256, parserVersion]
       );
@@ -90,6 +90,7 @@ export async function stageCurriculumImport(pool, {
       return {
         batchId: existing.rows[0].id,
         status: existing.rows[0].status,
+        sourceVersion: existing.rows[0].source_version,
         recordCounts: existing.rows[0].record_counts,
         warnings,
         duplicate: true
@@ -160,7 +161,7 @@ export async function stageCurriculumImport(pool, {
       [sourceVersion.trim(), sourceSha256, sourceId]
     );
     await client.query('COMMIT');
-    return { batchId, status: 'needs_review', recordCounts: counts, warnings, duplicate: false };
+    return { batchId, status: 'needs_review', sourceVersion: sourceVersion.trim(), recordCounts: counts, warnings, duplicate: false };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
