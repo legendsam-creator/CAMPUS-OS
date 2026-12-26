@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, login } from './api';
 import { getAll, putOne, removeOne } from './db';
 import { syncPending } from './sync';
-import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
+import type { Assignment, CurriculumLevel, CurriculumSubject, LocalNote, Resource, Submission, User } from './types';
 
 const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
 const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
@@ -62,7 +62,6 @@ function Login({ onLogin, error, busy }: { onLogin: (email: string, password: st
 
 
 function CurriculumBrowser({ token, accountKey, online }: { token: string; accountKey: string; online: boolean }) {
-  const [frameworks, setFrameworks] = useState<CurriculumFramework[]>([]);
   const [frameworkId, setFrameworkId] = useState('');
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
   const [levelId, setLevelId] = useState('');
@@ -75,7 +74,6 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
     void (async () => {
       const cached = (await getAll(accountKey, 'curriculumFrameworks')).filter((item) => item.code === 'KE-CBC-CBE');
       if (active && cached.length) {
-        setFrameworks(cached);
         setFrameworkId((current) => current && cached.some((item) => item.id === current) ? current : cached[0].id);
       }
       if (!online) return;
@@ -83,7 +81,6 @@ function CurriculumBrowser({ token, accountKey, online }: { token: string; accou
         const result = await api<{ frameworks: CurriculumFramework[] }>('/curriculum/frameworks', token);
         await Promise.all(result.frameworks.map((item) => putOne(accountKey, 'curriculumFrameworks', item)));
         if (active) {
-          setFrameworks(result.frameworks);
           setFrameworkId((current) => current && result.frameworks.some((item) => item.id === current) ? current : result.frameworks[0]?.id ?? '');
           setError('');
         }

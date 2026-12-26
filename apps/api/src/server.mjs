@@ -298,13 +298,14 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
               cs.framework_id AS "frameworkId", cs.code, cs.name, cs.category, cs.description,
               cls.offering_type AS "offeringType", cls.official_design_url AS "officialDesignUrl",
               cls.notes,
-              COALESCE(array_agg(DISTINCT cp.code) FILTER (WHERE cp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
+              COALESCE(array_agg(DISTINCT CASE WHEN cl.stage = 'senior-school' THEN cp.code END) FILTER (WHERE cl.stage = 'senior-school' AND cp.code IS NOT NULL), ARRAY[]::text[]) AS pathways
        FROM curriculum_level_subjects cls
+       JOIN curriculum_levels cl ON cl.id = cls.level_id
        JOIN curriculum_subjects cs ON cs.id = cls.subject_id
        LEFT JOIN curriculum_subject_pathways csp ON csp.subject_id = cs.id
        LEFT JOIN curriculum_pathways cp ON cp.id = csp.pathway_id
        WHERE cs.framework_id = $1 AND cls.level_id = $2
-       GROUP BY cls.level_id, cs.id, cs.framework_id, cs.code, cs.name, cs.category, cs.description,
+       GROUP BY cls.level_id, cl.stage, cs.id, cs.framework_id, cs.code, cs.name, cs.category, cs.description,
                 cls.offering_type, cls.official_design_url, cls.notes
        ORDER BY cls.offering_type, cs.sequence, cs.name`,
       [request.query.frameworkId, request.query.levelId]

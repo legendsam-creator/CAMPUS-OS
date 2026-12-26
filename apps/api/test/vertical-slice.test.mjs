@@ -150,6 +150,7 @@ if (!enabled) {
     for (const code of ['ENGLISH', 'KISWAHILI_KSL', 'COMMUNITY_SERVICE_LEARNING', 'CORE_MATHEMATICS', 'ESSENTIAL_MATHEMATICS']) {
       assert.ok(byCode[code], `Missing Senior School core learning area: ${code}`);
     }
+    assert.equal(byCode.ENGLISH.offeringType, 'core');
     assert.equal(byCode.CORE_MATHEMATICS.offeringType, 'core_choice');
     assert.ok(byCode.AVIATION.pathways.includes('STEM'));
     assert.ok(byCode.GEOGRAPHY.pathways.includes('SOCIAL_SCIENCES'));
@@ -162,7 +163,10 @@ if (!enabled) {
       url: `/api/v1/curriculum/subjects?frameworkId=${framework.id}&levelId=${grade7.id}`,
       headers
     });
-    const juniorCodes = juniorResponse.json().subjects.map((item) => item.code);
+    assert.equal(juniorResponse.statusCode, 200);
+    const juniorSubjects = juniorResponse.json().subjects;
+    const juniorCodes = juniorSubjects.map((item) => item.code);
+    assert.equal(juniorSubjects.some((item) => item.pathways.length > 0), false);
     assert.ok(juniorCodes.includes('INTEGRATED_SCIENCE'));
     assert.ok(juniorCodes.includes('PRE_TECHNICAL_STUDIES'));
     assert.ok(juniorCodes.includes('SOCIAL_STUDIES'));
