@@ -235,6 +235,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [notes, setNotes] = useState<LocalNote[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<Array<{ sessionId: string; attendanceDate: string; status: string; note: string | null; markedAt: string }>>([]);
   const [selectedAssignment, setSelectedAssignment] = useState('');
   const [draft, setDraft] = useState('');
   const [noteTitle, setNoteTitle] = useState('My class notes');
@@ -338,6 +339,11 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
         {selected ? <><p className="assignment-instructions">{selected.instructions}</p><label>Your answer<textarea rows={7} value={draft} onChange={(e) => void saveDraft(e.target.value)} placeholder="Draft your answer. It is stored on this device." /></label><div className="panel-actions"><span className="tiny muted">Draft autosaves locally</span><button className="button button-primary" onClick={submitAssignment}>Submit work</button></div></> : <p className="muted">Assignments appear here after the first online sign-in.</p>}
       </div>
       <div className="section-heading space-top"><div><div className="eyebrow">SUBMISSION HISTORY</div><h2>Receipts & feedback</h2></div><button className="text-button" onClick={refreshServer} disabled={!online}>Refresh</button></div>
+      <div className="section-heading space-top"><div><div className="eyebrow">ATTENDANCE</div><h2>My attendance history</h2></div><span className="count-tag">{attendanceRecords.length} records</span></div>
+      {attendanceRecords.length ? attendanceRecords.map((record) => <article className="submission-card" key={record.sessionId + record.attendanceDate}>
+        <div className="submission-top"><b>{record.attendanceDate}</b><span className={record.status === 'present' ? 'state-good' : 'state-warn'}>{record.status}</span></div>
+        {record.note && <p className="muted tiny">{record.note}</p>}
+      </article>) : <p className="muted tiny">Attendance records will appear here after your teacher submits the daily class register.</p>}
       {submissions.map((s) => <article className="submission-card" key={s.id}><div className="submission-top"><b>{s.assignmentTitle ?? 'Assignment submission'}</b><span className={s.receipt ? 'state-good' : 'state-warn'}>{s.receipt ? 'Server received' : 'Pending sync'}</span></div>
         {s.receipt && <div className="receipt-box"><span>Receipt {s.receipt.receiptId}</span><span>Sequence {s.receipt.serverSequence}</span><code>{s.receipt.contentSha256.slice(0, 18)}…</code></div>}
         {s.status === 'marked' && <div className="feedback-box"><b>Teacher mark: {s.score}/100</b><p>{s.feedback}</p></div>}
