@@ -14,16 +14,17 @@ See docs/ADR-010-school-local-first.md and docs/FULL-SOFTWARE-ROADMAP.md for the
 
 - Student, teacher and school administrator PWA workspaces.
 - Fastify API with JWT authentication and server-side role/class checks.
-- PostgreSQL schema for schools, classes, users, resources, assignments, notes, submissions and audit events.
+- PostgreSQL schema for schools, classes, users, resources, assignments, notes, submissions, audit events and a versioned curriculum catalogue.
 - IndexedDB caching for resources, notes, drafts, pending submissions and returned marks.
 - Offline submission queue, idempotency protection and signed server receipts.
 - Teacher inbox, marking, class resource/assignment authoring and student feedback retrieval.
-- School administrator class and account management with school-scoped APIs.
+- School administrator overview, class and account management with school-scoped APIs.
+- Draft Kenya 8-4-4 secondary curriculum starter map for Forms 1–4, with 14 subject areas, topic outlines and starter learning outcomes. This is a reviewable draft, not an approved syllabus.
 - Fictional Grade 10 demo seed and API integration-test source.
 
 ## Not yet implemented
 
-Full Kenyan curriculum atlas and content library; teacher authoring and administration workspaces; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
+Reviewed full Kenyan curriculum atlas and original content library; complete school administration and teacher workflows; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database row-level security and independent tenant-isolation audit; attendance and timetable workflows; optional cloud control plane; public deployment; real-device offline verification.
 
 This is a development foundation. Use fictional data only.
 
@@ -47,7 +48,7 @@ Sign in while connected to download class resources. Go offline, open cached res
 
 ## API routes
 
-POST /api/v1/auth/login; GET /api/v1/me; GET /api/v1/student/resources; GET /api/v1/student/assignments; GET/POST /api/v1/student/notes; GET/POST /api/v1/student/submissions; GET /api/v1/teacher/submissions; PATCH /api/v1/teacher/submissions/:submissionId/mark.
+POST /api/v1/auth/login; GET /api/v1/me; GET /api/v1/curriculum/frameworks; GET /api/v1/curriculum/levels; GET /api/v1/curriculum/subjects; GET /api/v1/curriculum/topics; GET /api/v1/curriculum/topics/:topicId/outcomes; GET /api/v1/student/resources; GET /api/v1/student/assignments; GET/POST /api/v1/student/notes; GET/POST /api/v1/student/submissions; GET/POST /api/v1/teacher/resources; GET/POST /api/v1/teacher/assignments; GET /api/v1/teacher/submissions; PATCH /api/v1/teacher/submissions/:submissionId/mark; GET /api/v1/admin/overview; GET/POST /api/v1/admin/classes; GET/POST /api/v1/admin/users.
 
 ## Validation
 
