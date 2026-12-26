@@ -398,7 +398,7 @@ function StudentWorkspace({ token, online, accountKey }: { token: string; online
 
 type AdminClass = { id: string; name: string; grade: string; curriculumLevelId?: string | null; curriculumLevelName?: string | null; pathwayId?: string | null; pathwayCode?: string | null };
 type AdminPathway = { id: string; code: string; name: string; description: string };
-type CurriculumReviewDocument = { id: string; title: string; canonicalUrl: string; sourceVersion: string; acquisitionStatus: string; extractionStatus: string; reviewStatus: string; rightsStatus: string; byteSize: number | null; checksumSha256: string | null; warnings: string[]; levelName: string | null; subjectName: string | null; sourceTitle: string };
+type CurriculumReviewDocument = { id: string; sourceId: string; title: string; canonicalUrl: string; sourceVersion: string; acquisitionStatus: string; extractionStatus: string; reviewStatus: string; rightsStatus: string; byteSize: number | null; checksumSha256: string | null; warnings: string[]; levelName: string | null; subjectName: string | null; sourceTitle: string };
 type CurriculumReviewBatch = { id: string; sourceId: string; documentId: string | null; sourceSha256: string; sourceVersion: string; parserVersion: string; status: string; recordCounts: Record<string, number>; warnings: string[]; sourceTitle: string; documentTitle: string | null; rightsStatus: string | null; documentReviewStatus: string | null };
 type AdminSubjectOffering = { subjectId: string; code: string; name: string; offeringType: string; officialDesignUrl: string; sourceLocator: string; catalogueVersion: string; pathways: string[] };
 type AdminUser = { id: string; displayName: string; email: string; role: string; className: string | null; isActive: boolean };
@@ -429,6 +429,9 @@ function AdminWorkspace({ token }: { token: string }) {
   const [reviewBatches, setReviewBatches] = useState<CurriculumReviewBatch[]>([]);
   const [curriculumPreview, setCurriculumPreview] = useState<{ documentId: string; title: string; text: string; truncated: boolean } | null>(null);
   const [reviewBusyId, setReviewBusyId] = useState('');
+  const [rightsSourceId, setRightsSourceId] = useState('');
+  const [rightsEvidenceUrl, setRightsEvidenceUrl] = useState('');
+  const [rightsNotes, setRightsNotes] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [teacherSubjectAssignments, setTeacherSubjectAssignments] = useState<Array<{ id: string; classId: string; className: string; teacherId: string; teacherName: string; subjectCode: string; subjectName: string }>>([]);
   const [allocationClassId, setAllocationClassId] = useState('');
@@ -502,6 +505,17 @@ function AdminWorkspace({ token }: { token: string }) {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
 
+  const submitSourceRights = async (licenseStatus: 'open_license' | 'public_metadata_only' | 'permission_required') => {
+    if (!rightsSourceId || !rightsEvidenceUrl.trim() || rightsNotes.trim().length < 20) { setError('Select a source, provide an HTTPS evidence URL and enter at least 20 characters of review notes.'); return; }
+    setReviewBusyId(rightsSourceId); setError(''); setMessage('');
+    try {
+      await api(`/admin/curriculum/sources/${rightsSourceId}/rights`, token, { method: 'PATCH', body: JSON.stringify({ licenseStatus, evidenceUrl: rightsEvidenceUrl.trim(), notes: rightsNotes.trim() }) });
+      setMessage(`Source reuse-rights status recorded: ${licenseStatus}.`);
+      const updated = await api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token);
+      setReviewDocuments(updated.documents); setReviewBatches(updated.batches);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not record source rights review.'); }
+    finally { setReviewBusyId(''); }
+  };
   const loadCurriculumPreview = async (documentId: string) => {
     try { const result = await api<{ documentId: string; title: string; text: string; truncated: boolean }>(`/admin/curriculum/documents/${documentId}/preview`, token); setCurriculumPreview(result); }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not load extracted curriculum text.'); }
@@ -732,6 +746,17 @@ function AdminWorkspace({ token }: { token: string }) {
     {isCurriculumReviewer && <section className="admin-panel admin-calendar">
       <div className="eyebrow">KICD CONTENT GOVERNANCE</div><h2>Curriculum document review</h2>
       <p className="muted tiny">Review source metadata and extracted text before approving an import batch. Publication remains blocked until reuse rights are explicitly recorded as open.</p>
+      <div className="admin-calendar-grid">
+        <div><label>Source for rights review<select value={rightsSourceId} onChange={(e) => setRightsSourceId(e.target.value)}><option value="">Select source</option>{reviewDocuments.map((item) => <option key={item.sourceId} value={item.sourceId}>{item.sourceTitle}</option>)}</select></label>
+          <label>Rights evidence URL<input type="url" value={rightsEvidenceUrl} onChange={(e) => setRightsEvidenceUrl(e.target.value)} placeholder="Official licence or permission statement URL" /></label>
+          <label>Review notes<textarea rows={3} value={rightsNotes} onChange={(e) => setRightsNotes(e.target.value)} placeholder="Explain the reuse terms verified and any attribution conditions." /></label>
+        </div>
+        <div><p className="muted tiny">Only record an open licence when the official rights evidence clearly permits the intended reuse. KICD catalogue visibility alone is not a reuse licence.</p>
+          <button className="button button-primary" disabled={!rightsSourceId || reviewBusyId === rightsSourceId} onClick={() => submitSourceRights("open_license")}>Confirm open licence</button>
+          <button className="button button-quiet" disabled={!rightsSourceId || reviewBusyId === rightsSourceId} onClick={() => submitSourceRights("permission_required")}>Permission required</button>
+          <button className="button button-quiet" disabled={!rightsSourceId || reviewBusyId === rightsSourceId} onClick={() => submitSourceRights("public_metadata_only")}>Metadata only</button>
+        </div>
+      </div>
       <h3 className="admin-subheading">Acquired documents</h3>
       {reviewDocuments.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.title}</b><small>{item.levelName ?? 'Grade not mapped'} · {item.subjectName ?? 'Subject not mapped'} · {item.rightsStatus} · {item.extractionStatus}</small></div><div className="attendance-controls"><button className="button button-quiet" onClick={() => loadCurriculumPreview(item.id)}>Preview text</button><button className="button button-quiet" disabled={reviewBusyId === item.id || item.extractionStatus !== 'extracted'} onClick={() => submitCurriculumReview('document', item.id, 'approved')}>Approve document</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('document', item.id, 'changes_requested')}>Request changes</button></div></div>)}
       {!reviewDocuments.length && <p className="muted tiny">No acquired documents are waiting for review.</p>}
