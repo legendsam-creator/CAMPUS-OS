@@ -27,6 +27,14 @@ const sourceUrls = {
   senior: 'https://kicd.ac.ke/cbc-materials/curriculum-designs/senior-school-designs/'
 };
 
+const sourceDefinitions = [
+  { stage: 'early-years', title: 'KICD Early Years curriculum designs', url: sourceUrls.earlyYears },
+  { stage: 'lower-primary', title: 'KICD Lower Primary curriculum designs', url: sourceUrls.lowerPrimary },
+  { stage: 'upper-primary', title: 'KICD Upper Primary curriculum designs', url: sourceUrls.upperPrimary },
+  { stage: 'junior-school', title: 'KICD Junior School curriculum designs', url: sourceUrls.junior },
+  { stage: 'senior-school', title: 'KICD Senior School curriculum designs', url: sourceUrls.senior }
+];
+
 const levelDefinitions = [
   { code: 'PP1', name: 'Pre-Primary 1', stage: 'early-years', description: 'Early Years Education · Pre-Primary' },
   { code: 'PP2', name: 'Pre-Primary 2', stage: 'early-years', description: 'Early Years Education · Pre-Primary' },
@@ -159,6 +167,13 @@ export async function seedCurriculum(pool) {
        ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, version = EXCLUDED.version, status = EXCLUDED.status`,
       [framework.id, framework.code, framework.name, framework.jurisdiction, framework.version, framework.status]
     );
+
+    for (const source of sourceDefinitions) {
+      await client.query(
+        'INSERT INTO curriculum_sources (id, framework_id, stage, publisher, title, canonical_url, source_version, license_status, attribution, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (framework_id, canonical_url) DO UPDATE SET title = EXCLUDED.title, stage = EXCLUDED.stage, updated_at = now()',
+        [stableUuid('source:' + source.stage), framework.id, source.stage, 'Kenya Institute of Curriculum Development', source.title, source.url, 'Unversioned catalogue reference', 'public_metadata_only', 'Kenya Institute of Curriculum Development (KICD). Consult the linked official design for terms and permitted reuse.', 'catalogue_reference']
+      );
+    }
 
     await client.query(
       "UPDATE curriculum_frameworks SET status = 'retired' WHERE code = 'KE-844-SECONDARY' AND id <> $1",
