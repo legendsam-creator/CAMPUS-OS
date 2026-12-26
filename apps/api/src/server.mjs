@@ -683,9 +683,36 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     return { entries: result.rows };
   });
 
+  app.patch(`${apiPrefix}/admin/curriculum/sources/:sourceId/rights`, {
+    preHandler: [authenticate, adminOnly, curriculumReviewerOnly],
+    schema: { params: { type: 'object', required: ['sourceId'], properties: { sourceId: { type: 'string', format: 'uuid' } } },
+      body: { type: 'object', required: ['licenseStatus', 'evidenceUrl', 'notes'], additionalProperties: false, properties: {
+        licenseStatus: { type: 'string', enum: ['unknown', 'public_metadata_only', 'open_license', 'permission_required'] },
+        evidenceUrl: { type: 'string', format: 'uri', maxLength: 1000 }, notes: { type: 'string', minLength: 20, maxLength: 3000 } } } }
+  }, async (request, reply) => {
+    let evidence;
+    try { evidence = new URL(request.body.evidenceUrl); } catch { return safeError(reply, 400, 'Provide a valid rights-evidence URL.', 'INVALID_RIGHTS_EVIDENCE'); }
+    if (evidence.protocol !== 'https:') return safeError(reply, 400, 'Rights evidence must use HTTPS.', 'INVALID_RIGHTS_EVIDENCE');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const source = await client.query('SELECT id FROM curriculum_sources WHERE id = $1 FOR UPDATE', [request.params.sourceId]);
+      if (!source.rowCount) { await client.query('ROLLBACK'); return safeError(reply, 404, 'Curriculum source was not found.', 'SOURCE_NOT_FOUND'); }
+      const decision = request.body.licenseStatus === 'open_license' ? 'approved' : request.body.licenseStatus === 'permission_required' ? 'rejected' : 'changes_requested';
+      await client.query(`UPDATE curriculum_sources SET license_status = $1,
+        metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('rightsReview', jsonb_build_object(
+          'evidenceUrl', $2::text, 'notes', $3::text, 'reviewerId', $4::text, 'reviewedAt', now())), updated_at = now()
+        WHERE id = $5`, [request.body.licenseStatus, evidence.href, request.body.notes, request.user.sub, request.params.sourceId]);
+      await client.query('INSERT INTO curriculum_reviews (id, source_id, reviewer_id, decision, notes) VALUES ($1, $2, $3, $4, $5)',
+        [randomUUID(), request.params.sourceId, request.user.sub, decision, `${request.body.notes}\nEvidence: ${evidence.href}`]);
+      await client.query('COMMIT');
+      return { sourceId: request.params.sourceId, licenseStatus: request.body.licenseStatus, rightsEvidenceUrl: evidence.href };
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+    finally { client.release(); }
+  });
   app.get(`${apiPrefix}/admin/curriculum/review-queue`, { preHandler: [authenticate, adminOnly, curriculumReviewerOnly] }, async () => {
     const [documents, batches] = await Promise.all([
-      pool.query(`SELECT d.id, d.title, d.canonical_url AS "canonicalUrl", d.source_version AS "sourceVersion",
+      pool.query(`SELECT d.id, d.source_id AS "sourceId", d.title, d.canonical_url AS "canonicalUrl", d.source_version AS "sourceVersion",
         d.acquisition_status AS "acquisitionStatus", d.extraction_status AS "extractionStatus", d.review_status AS "reviewStatus",
         d.rights_status AS "rightsStatus", d.byte_size AS "byteSize", d.checksum_sha256 AS "checksumSha256", d.warnings,
         l.name AS "levelName", s.name AS "subjectName", src.title AS "sourceTitle"
