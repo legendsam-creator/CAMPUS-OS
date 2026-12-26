@@ -39,6 +39,7 @@ else {
     if (!found.rowCount) throw new Error('Curriculum document was not found.');
     const doc = found.rows[0];
     if (doc.acquisition_status !== 'acquired' || !doc.storage_key) throw new Error('Acquire the official source document before extraction.');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(pdf|docx)$/i.test(doc.storage_key)) throw new Error('Stored document reference is not a valid generated file key.');
     const storageDir = resolve(process.env.CURRICULUM_STORAGE_DIR || '.data/curriculum');
     const sourcePath = join(storageDir, doc.storage_key);
     const bytes = await readFile(sourcePath);
