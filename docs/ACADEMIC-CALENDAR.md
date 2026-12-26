@@ -44,3 +44,15 @@ Dates are returned as ISO `YYYY-MM-DD` strings, without timezone conversion. Cal
 ## Scope
 
 This is the academic-year and term foundation. Timetable periods, teacher/subject allocations, room allocation, attendance and calendar editing/closure workflows remain separate implementation work. The current API is not a substitute for a complete school timetable.
+
+
+## Class attendance (initial API foundation)
+
+Teachers can record attendance for learners in their assigned class using `POST /api/v1/teacher/attendance`. Each record has one of four statuses: `present`, `absent`, `late` or `excused`. Repeated submissions for the same class/date update existing learner records rather than creating duplicate sessions. The API rejects duplicate learner IDs and learners outside the teacher's active class roster.
+
+- `GET /api/v1/teacher/attendance` returns the teacher's class records, optionally filtered by `attendanceDate=YYYY-MM-DD`.
+- `GET /api/v1/student/attendance` returns the signed-in learner's recent attendance history.
+- Attendance writes and their audit event are committed in one database transaction.
+- Composite school/class foreign keys enforce tenant and roster ownership in PostgreSQL.
+
+This is an API foundation only; an attendance-taking interface, administrator reporting, correction/approval workflow and offline attendance queue are not yet implemented.
