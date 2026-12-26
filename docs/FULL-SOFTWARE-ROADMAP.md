@@ -122,6 +122,6 @@ The first delivery target is a Kenyan secondary-school deployment, with an exten
 
 ## Current repository baseline
 
-The repository currently contains an early student/teacher vertical slice: React/TypeScript PWA, Fastify API, PostgreSQL, IndexedDB caching, offline notes/submission queue, signed submission receipts and teacher marking. It is not yet the full platform.
+The repository currently contains an early student/teacher/administrator vertical slice: React/TypeScript PWA, Fastify API, PostgreSQL, IndexedDB caching, offline notes/submission queue, signed submission receipts, teacher resource/assignment authoring, school class/account management and a draft Forms 1–4 curriculum browser. It is not yet the full platform.
 
 The active feature branch `fix/offline-account-isolation` is addressing account-scoped browser storage and database-level school ownership. The account-switch lifecycle fix and relational integrity migration are being validated through CircleCI. This roadmap is a delivery plan, not a claim that the listed modules are already implemented.
