@@ -129,6 +129,21 @@ if (!enabled) {
     assert.equal(framework.status, 'active');
     assert.equal(frameworks.json().frameworks.some((item) => item.code === 'KE-844-SECONDARY'), false);
 
+    const sourcesResponse = await app.inject({ method: 'GET', url: `/api/v1/curriculum/sources?frameworkId=${framework.id}`, headers });
+    assert.equal(sourcesResponse.statusCode, 200);
+    const sources = sourcesResponse.json().sources;
+    assert.equal(sources.length, 5);
+    assert.ok(sources.every((source) => source.publisher === 'Kenya Institute of Curriculum Development'));
+    assert.ok(sources.every((source) => source.status === 'catalogue_reference'));
+    assert.ok(sources.every((source) => source.licenseStatus === 'public_metadata_only'));
+    assert.ok(sources.every((source) => source.canonicalUrl.startsWith('https://kicd.ac.ke/')));
+    const seniorSources = await app.inject({ method: 'GET', url: `/api/v1/curriculum/sources?frameworkId=${framework.id}&stage=senior-school`, headers });
+    assert.equal(seniorSources.statusCode, 200);
+    assert.equal(seniorSources.json().sources.length, 1);
+    assert.equal(seniorSources.json().sources[0].stage, 'senior-school');
+    const anonymousSources = await app.inject({ method: 'GET', url: '/api/v1/curriculum/sources' });
+    assert.equal(anonymousSources.statusCode, 401);
+
     const levelsResponse = await app.inject({
       method: 'GET', url: `/api/v1/curriculum/levels?frameworkId=${framework.id}`, headers
     });
