@@ -118,12 +118,18 @@ export async function stageCurriculumImport(pool, {
           topic.sourceLocator.trim(), topic.sourceVersion.trim(), batchId]
       );
       counts.outcomesSeen += (topic.outcomes ?? []).length;
-      if (!inserted.rowCount) {
+      let topicId;
+      if (inserted.rowCount) {
+        counts.topicsInserted++;
+        topicId = inserted.rows[0].id;
+      } else {
         counts.topicsSkipped++;
-        counts.outcomesSkipped += (topic.outcomes ?? []).length;
-        continue;
+        const existingTopic = await client.query(
+          'SELECT id FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND code = $3',
+          [topic.levelId, topic.subjectId, topic.code]
+        );
+        topicId = existingTopic.rows[0].id;
       }
-      counts.topicsInserted++;
       for (const outcome of topic.outcomes ?? []) {
         const result = await client.query(
           `INSERT INTO curriculum_outcomes
@@ -131,7 +137,7 @@ export async function stageCurriculumImport(pool, {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            ON CONFLICT (topic_id, code) DO NOTHING
            RETURNING id`,
-          [randomUUID(), inserted.rows[0].id, outcome.code.trim(), outcome.description.trim(),
+          [randomUUID(), topicId, outcome.code.trim(), outcome.description.trim(),
             outcome.sequence, sourceId, (outcome.sourceLocator ?? topic.sourceLocator).trim(),
             topic.sourceVersion.trim(), batchId]
         );
