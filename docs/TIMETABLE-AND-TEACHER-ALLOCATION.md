@@ -20,6 +20,8 @@ The database uses composite school-scoped foreign keys. A class can have only on
 
 Weekday values are ISO-style: Monday = 1 through Sunday = 7. Period numbers are 1–16. Times use 24-hour `HH:MM`.
 
+Teachers and learners can read their own timetable for the currently active term through `GET /api/v1/teacher/timetable` and `GET /api/v1/student/timetable`. The teacher route returns only periods allocated to that teacher; the learner route returns only the authenticated learner's class timetable.
+
 ## Current limitations
 
 This is the first allocation and timetable foundation, not a complete scheduling engine. It does not yet enforce teacher qualification/subject eligibility, curriculum-derived class subject offerings, bell schedules, breaks, room capacity/equipment, parallel teaching groups, substitution, timetable versioning or automated conflict resolution. Subject codes are school-entered identifiers for now; the next curriculum integration step is to bind them to the correct KICD learning-area offering for each grade/stage.
