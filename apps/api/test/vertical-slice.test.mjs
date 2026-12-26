@@ -287,11 +287,12 @@ if (!enabled) {
     const importedOutcomes = await pool.query('SELECT code FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence', [imported.rows[0].id]);
     assert.deepEqual(importedOutcomes.rows.map((row) => row.code), ['OUTCOME-1', 'OUTCOME-2']);
     const batches = await pool.query(
-      'SELECT status, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
+      'SELECT status, source_version, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
       [source.rows[0].id, [staged.batchId, reparse.batchId]]
     );
     assert.equal(batches.rowCount, 2);
     assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
+    assert.ok(batches.rows.every((batch) => batch.source_version === payload.sourceVersion));
 
     const juniorLevel = await pool.query(
       "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-7'",
