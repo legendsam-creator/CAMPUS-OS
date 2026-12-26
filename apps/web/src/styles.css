@@ -102,3 +102,17 @@
   color: var(--gold, #d7b56d);
   font-size: .72rem;
 }
+
+/* Daily attendance register */
+.attendance-controls {
+  display: grid;
+  grid-template-columns: minmax(125px, 170px) minmax(150px, 1fr);
+  gap: .5rem;
+  width: min(100%, 470px);
+}
+.attendance-controls input, .attendance-controls select {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .attendance-controls { grid-template-columns: 1fr; width: 100%; }
+}
