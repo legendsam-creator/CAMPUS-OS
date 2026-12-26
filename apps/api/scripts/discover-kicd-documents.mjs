@@ -40,6 +40,7 @@ if (!sourceId) {
       const isDocsFile = url.hostname === 'docs.google.com' && /\/document\/d\//.test(url.pathname);
       if (!isPdf && !isDriveFile && !isDocsFile) continue;
       if (isDriveFile) { const id = url.pathname.match(/\/file\/d\/([^/]+)/)?.[1]; if (id) url = new URL(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`); }
+      if (isDocsFile) { const id = url.pathname.match(/\/document\/d\/([^/]+)/)?.[1]; if (id) url = new URL(`https://docs.google.com/document/d/${encodeURIComponent(id)}/export?format=docx`); }
       found.set(url.href, { title: label.slice(0, 500), url: url.href });
     }
     let inserted = 0, existing = 0;
