@@ -277,7 +277,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, code, name, sequence
+      `SELECT id, framework_id AS "frameworkId", code, name, sequence
        FROM curriculum_levels WHERE framework_id = $1 ORDER BY sequence`,
       [request.query.frameworkId]
     );
@@ -290,7 +290,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       properties: { frameworkId: { type: 'string', format: 'uuid' } } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, code, name, sequence
+      `SELECT id, framework_id AS "frameworkId", code, name, sequence
        FROM curriculum_subjects WHERE framework_id = $1 ORDER BY sequence`,
       [request.query.frameworkId]
     );
@@ -306,7 +306,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, code, title, description, sequence, status
+      `SELECT id, level_id AS "levelId", subject_id AS "subjectId", code, title, description, sequence, status
        FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 ORDER BY sequence`,
       [request.query.levelId, request.query.subjectId]
     );
@@ -318,7 +318,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     schema: { params: { type: 'object', required: ['topicId'], properties: { topicId: { type: 'string', format: 'uuid' } } } }
   }, async (request) => {
     const result = await pool.query(
-      `SELECT id, code, description, sequence
+      `SELECT id, topic_id AS "topicId", code, description, sequence
        FROM curriculum_outcomes WHERE topic_id = $1 ORDER BY sequence`,
       [request.params.topicId]
     );
