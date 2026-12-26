@@ -672,6 +672,18 @@ if (!enabled) {
       headers: { authorization: `Bearer ${secondAdminToken}` } });
     assert.equal(otherSchoolRead.statusCode, 200);
     assert.equal(otherSchoolRead.json().entries.length, 0);
+    const teacherSchedule = await app.inject({ method: 'GET', url: '/api/v1/teacher/timetable',
+      headers: { authorization: `Bearer ${teacherToken}` } });
+    assert.equal(teacherSchedule.statusCode, 200);
+    const studentSchedule = await app.inject({ method: 'GET', url: '/api/v1/student/timetable',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(studentSchedule.statusCode, 200);
+    const studentCannotReadTeacherSchedule = await app.inject({ method: 'GET', url: '/api/v1/teacher/timetable',
+      headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(studentCannotReadTeacherSchedule.statusCode, 403);
+    const teacherCannotReadStudentSchedule = await app.inject({ method: 'GET', url: '/api/v1/student/timetable',
+      headers: { authorization: `Bearer ${teacherToken}` } });
+    assert.equal(teacherCannotReadStudentSchedule.statusCode, 403);
     const studentDenied = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
       headers: { authorization: `Bearer ${studentToken}` },
       payload: { classId: IDS.class, teacherId: IDS.teacher, subjectCode: 'SCIENCE', subjectName: 'Science' } });
