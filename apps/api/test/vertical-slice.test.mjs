@@ -741,6 +741,29 @@ if (!enabled) {
       headers: { authorization: `Bearer ${adminToken}` },
       payload: { classId: IDS.class, teacherId: IDS.teacher, subjectId: coreMath.subjectId } });
     assert.equal(duplicate.statusCode, 409);
+    const pathways = await app.inject({ method: 'GET', url: '/api/v1/admin/curriculum/pathways',
+      headers: { authorization: `Bearer ${adminToken}` } });
+    const artsPathway = pathways.json().pathways.find((item) => item.code === 'ARTS_SPORTS_SCIENCE');
+    const incompatiblePathwayChange = await app.inject({ method: 'PATCH', url: `/api/v1/admin/classes/${IDS.class}/pathway`,
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { pathwayId: artsPathway.id } });
+    assert.equal(incompatiblePathwayChange.statusCode, 409);
+    assert.equal(incompatiblePathwayChange.json().error.code, 'PATHWAY_ALLOCATION_CONFLICT');
+    const artsClass = await app.inject({ method: 'POST', url: '/api/v1/admin/classes',
+      headers: { authorization: `Bearer ${adminToken}` }, payload: { name: 'Grade 10 Arts', grade: 'Grade 10', pathwayId: artsPathway.id } });
+    assert.equal(artsClass.statusCode, 201);
+    const artsOfferings = await app.inject({ method: 'GET', url: `/api/v1/admin/classes/${artsClass.json().class.id}/subject-offerings`,
+      headers: { authorization: `Bearer ${adminToken}` } });
+    const fineArts = artsOfferings.json().subjects.find((item) => item.code === 'FINE_ARTS');
+    const artsAllocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { classId: artsClass.json().class.id, teacherId: IDS.teacher, subjectId: fineArts.subjectId } });
+    assert.equal(artsAllocation.statusCode, 201);
+    const wrongPathwayAllocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { classId: artsClass.json().class.id, teacherId: IDS.teacher,
+        subjectId: offerings.json().subjects.find((item) => item.code === 'AVIATION').subjectId } });
+    assert.equal(wrongPathwayAllocation.statusCode, 400);
+    assert.equal(wrongPathwayAllocation.json().error.code, 'PATHWAY_SUBJECT_MISMATCH');
 
     const wrongTenantOfferings = await app.inject({ method: 'GET', url: `/api/v1/admin/classes/${IDS.class}/subject-offerings`,
       headers: { authorization: `Bearer ${secondAdminToken}` } });
