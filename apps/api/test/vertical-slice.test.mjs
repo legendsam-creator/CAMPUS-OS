@@ -220,6 +220,10 @@ if (!enabled) {
       [framework.rows[0].id]
     );
     const topicId = randomUUID();
+    const seniorSource = await pool.query(
+      "SELECT id FROM curriculum_sources WHERE framework_id = $1 AND stage = 'senior-school'",
+      [framework.rows[0].id]
+    );
     const pathway = await pool.query(
       "SELECT id FROM curriculum_pathways WHERE framework_id = $1 AND code = 'SOCIAL_SCIENCES'",
       [framework.rows[0].id]
@@ -233,6 +237,15 @@ if (!enabled) {
       `INSERT INTO curriculum_topics (id, framework_id, level_id, subject_id, code, title, description, sequence, status)
        VALUES ($1, $2, $3, $4, 'TEST-REVIEWED', 'Reviewed Geography topic', 'Reviewed test content.', 999, 'reviewed')`,
       [topicId, framework.rows[0].id, grade10.rows[0].id, geography.rows[0].id]
+    );
+    await pool.query(
+      "UPDATE curriculum_topics SET source_id = $1, source_locator = 'Senior School Geography design, page 14', source_version = 'KICD design reference' WHERE id = $2",
+      [seniorSource.rows[0].id, topicId]
+    );
+    await pool.query(
+      `INSERT INTO curriculum_outcomes (id, topic_id, code, description, sequence, source_id, source_locator, source_version)
+       VALUES ($1, $2, 'OUTCOME-1', 'Explain a geographical concept using evidence.', 1, $3, 'Senior School Geography design, page 15', 'KICD design reference')`,
+      [randomUUID(), topicId, seniorSource.rows[0].id]
     );
     await pool.query("UPDATE curriculum_subjects SET description = 'School-reviewed subject description' WHERE id = $1", [geography.rows[0].id]);
     await pool.query("UPDATE curriculum_pathways SET description = 'School-reviewed pathway description' WHERE id = $1", [pathway.rows[0].id]);
@@ -252,6 +265,19 @@ if (!enabled) {
     assert.equal(subjectPreserved.rows[0].description, 'School-reviewed subject description');
     assert.equal(pathwayPreserved.rows[0].description, 'School-reviewed pathway description');
     assert.equal(mappingPreserved.rows[0].notes, 'School-reviewed offering note');
+    const topicResponse = await app.inject({
+      method: 'GET', url: `/api/v1/curriculum/topics?levelId=${grade10.rows[0].id}&subjectId=${geography.rows[0].id}`,
+      headers: { authorization: `Bearer ${studentToken}` }
+    });
+    const topic = topicResponse.json().topics.find((item) => item.id === topicId);
+    assert.equal(topic.sourceId, seniorSource.rows[0].id);
+    assert.equal(topic.sourceLocator, 'Senior School Geography design, page 14');
+    const outcomesResponse = await app.inject({
+      method: 'GET', url: `/api/v1/curriculum/topics/${topicId}/outcomes`,
+      headers: { authorization: `Bearer ${studentToken}` }
+    });
+    assert.equal(outcomesResponse.json().outcomes[0].sourceId, seniorSource.rows[0].id);
+    assert.equal(outcomesResponse.json().outcomes[0].sourceVersion, 'KICD design reference');
   });
 
   test('student note can sync to the server', async () => {
