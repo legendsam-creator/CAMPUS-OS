@@ -1,0 +1,55 @@
+# CampusOS
+
+CampusOS is a school-first digital learning environment. This repository contains an early working software slice, not a production school platform.
+
+## Accepted architecture
+
+CampusOS is **school-local-first** (ADR-010). Each school can run the API and standard PostgreSQL database on infrastructure it controls. Student and teacher devices use an installable web app, cache downloaded resources and locally created work, and synchronise with the school's server when connected.
+
+An optional cloud control plane may later support software distribution and central fleet administration. It is not required for lessons, assignments or local synchronisation and is not implemented in this slice. Managed PostgreSQL and hosted CI may be used for development/testing only; they are not runtime dependencies. The application uses standard PostgreSQL to avoid provider lock-in. Custom hardware and a custom OS are deferred.
+
+See docs/ADR-010-school-local-first.md.
+
+## Implemented
+
+- Student and teacher PWA.
+- Fastify API with JWT authentication and server-side role/class checks.
+- PostgreSQL schema for schools, classes, users, resources, assignments, notes, submissions and audit events.
+- IndexedDB caching for resources, notes, drafts, pending submissions and returned marks.
+- Offline submission queue, idempotency protection and signed server receipts.
+- Teacher inbox, marking and student feedback retrieval.
+- Fictional Grade 10 demo seed and API integration-test source.
+
+## Not yet implemented
+
+Full Kenyan curriculum atlas and content library; teacher authoring and administration workspaces; ICT, aviation technology and construction simulators; complete multi-device conflict resolution; production identity/recovery and staff MFA; device management; database-level tenant isolation; optional cloud control plane; public deployment; real-device offline verification.
+
+This is a development foundation. Use fictional data only.
+
+## Requirements and setup
+
+- Node.js 22 or newer
+- npm
+- A reachable standard PostgreSQL database
+
+**Docker is not required.** The setup script does not install or start a database. Copy .env.example to .env, set DATABASE_URL to a reachable PostgreSQL connection, and replace JWT_SECRET and RECEIPT_SIGNING_SECRET with different random values of at least 32 characters. Keep .env private; it is ignored by Git.
+
+API_HOST defaults to 127.0.0.1, so development services are local to the computer. For a school-controlled server that must accept connections from the school LAN, set API_HOST=0.0.0.0 only after configuring the host firewall and approved network access. Never expose the development API directly to the public internet. The Vite development and preview servers bind to localhost by default.
+
+Run setup-campusos.ps1 from the repository root. It installs npm dependencies, applies the migration and seeds fictional demo records. Then run npm run dev:api and npm run dev:web in separate terminals and open http://localhost:5173. API health: http://localhost:4100/health.
+
+For cloud development/testing, a managed PostgreSQL connection string may be used. For the eventual school runtime, use a school-controlled PostgreSQL server. Do not use a development database for real learner data.
+
+## Demo workflow
+
+Sign in while connected to download class resources. Go offline, open cached resources, save notes and draft an assignment. Submit offline; the app records a pending item without claiming server receipt. Reconnect and sync to receive a server receipt. A teacher can review the class inbox, mark work and return feedback for the student.
+
+## API routes
+
+POST /api/v1/auth/login; GET /api/v1/me; GET /api/v1/student/resources; GET /api/v1/student/assignments; GET/POST /api/v1/student/notes; GET/POST /api/v1/student/submissions; GET /api/v1/teacher/submissions; PATCH /api/v1/teacher/submissions/:submissionId/mark.
+
+## Validation
+
+With DATABASE_URL configured, run npm run test:api and npm run build. The integration tests are skipped when DATABASE_URL is absent; a skipped suite is not a passing integration test.
+
+Before a school pilot, complete tenant-isolation/RLS, threat-model, Kenyan data-protection and child-data reviews, key management, backup/restore drills, accessibility checks, content licensing, real-device offline tests, school agreements and operational ownership.
