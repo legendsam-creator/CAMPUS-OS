@@ -453,42 +453,52 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
     const { name, sequence, startDate, endDate } = request.body;
     const status = request.body.status ?? 'planned';
     if (endDate < startDate) return safeError(reply, 400, 'Term end date must not precede its start date.', 'INVALID_DATE_RANGE');
-    const year = await pool.query(
-      'SELECT id, start_date, end_date, status FROM academic_years WHERE id = $1 AND school_id = $2',
-      [request.params.academicYearId, request.user.schoolId]
-    );
-    if (!year.rowCount) return safeError(reply, 404, 'Academic year not found in this school.', 'ACADEMIC_YEAR_NOT_FOUND');
-    if (startDate < String(year.rows[0].start_date).slice(0, 10) ||
-        endDate > String(year.rows[0].end_date).slice(0, 10)) {
-      return safeError(reply, 400, 'Term dates must fall within the selected academic year.', 'TERM_OUTSIDE_ACADEMIC_YEAR');
-    }
-    if (status === 'active' && year.rows[0].status !== 'active') {
-      return safeError(reply, 409, 'A term can only be active inside an active academic year.', 'ACADEMIC_YEAR_NOT_ACTIVE');
-    }
-    const overlap = await pool.query(
-      `SELECT id FROM school_terms
-       WHERE school_id = $1 AND academic_year_id = $2
-         AND daterange(start_date, end_date, '[]') && daterange($3::date, $4::date, '[]')
-       LIMIT 1`,
-      [request.user.schoolId, request.params.academicYearId, startDate, endDate]
-    );
-    if (overlap.rowCount) return safeError(reply, 409, 'Term dates overlap an existing term in this academic year.', 'TERM_DATE_OVERLAP');
-    const id = randomUUID();
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const year = await client.query(
+        'SELECT id, start_date, end_date, status FROM academic_years WHERE id = $1 AND school_id = $2 FOR UPDATE',
+        [request.params.academicYearId, request.user.schoolId]
+      );
+      const reject = async (code, message, errorCode) => {
+        await client.query('ROLLBACK');
+        return safeError(reply, code, message, errorCode);
+      };
+      if (!year.rowCount) return await reject(404, 'Academic year not found in this school.', 'ACADEMIC_YEAR_NOT_FOUND');
+      if (startDate < String(year.rows[0].start_date).slice(0, 10) ||
+          endDate > String(year.rows[0].end_date).slice(0, 10)) {
+        return await reject(400, 'Term dates must fall within the selected academic year.', 'TERM_OUTSIDE_ACADEMIC_YEAR');
+      }
+      if (status === 'active' && year.rows[0].status !== 'active') {
+        return await reject(409, 'A term can only be active inside an active academic year.', 'ACADEMIC_YEAR_NOT_ACTIVE');
+      }
+      const overlap = await client.query(
+        `SELECT id FROM school_terms
+         WHERE school_id = $1 AND academic_year_id = $2
+           AND daterange(start_date, end_date, '[]') && daterange($3::date, $4::date, '[]')
+         LIMIT 1`,
+        [request.user.schoolId, request.params.academicYearId, startDate, endDate]
+      );
+      if (overlap.rowCount) return await reject(409, 'Term dates overlap an existing term in this academic year.', 'TERM_DATE_OVERLAP');
+      const id = randomUUID();
+      const result = await client.query(
         `INSERT INTO school_terms (id, school_id, academic_year_id, name, sequence, start_date, end_date, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING id, academic_year_id AS "academicYearId", name, sequence,
                    start_date AS "startDate", end_date AS "endDate", status`,
         [id, request.user.schoolId, request.params.academicYearId, name.trim(), sequence, startDate, endDate, status]
       );
-      await audit(pool, { schoolId: request.user.schoolId, actorId: request.user.sub,
+      await audit(client, { schoolId: request.user.schoolId, actorId: request.user.sub,
         type: 'school_term.created', entityType: 'school_term', entityId: id,
         details: { academicYearId: request.params.academicYearId, sequence, status } });
+      await client.query('COMMIT');
       return reply.code(201).send({ term: result.rows[0] });
     } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
       if (error.code === '23505') return safeError(reply, 409, 'The term sequence or name is already used in this academic year.', 'TERM_EXISTS');
       throw error;
+    } finally {
+      client.release();
     }
   });
 
