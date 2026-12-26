@@ -502,6 +502,8 @@ function AdminWorkspace({ token }: { token: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load timetable.'); }
   };
 
+  useEffect(() => { if (terms.length) void loadTimetable(); else setTimetableEntries([]); }, [terms, selectedAcademicYearId, token]);
+
   const createTimetableEntry = async () => {
     const term = terms.find((item) => item.status !== 'closed') ?? terms[0];
     if (!term || !timetableAssignmentId) { setError('Create or select an academic term and teacher/subject allocation first.'); return; }
