@@ -842,9 +842,9 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
       const batch = found.rows[0];
       if (batch.status !== 'needs_review') { await client.query('ROLLBACK'); return safeError(reply, 409, 'Only batches awaiting review can receive a final decision.', 'BATCH_NOT_REVIEWABLE'); }
       if (request.body.decision === 'approved') {
-        if (batch.license_status !== 'open_license' || (batch.document_id && (batch.document_rights_status !== 'open_license' || batch.document_review_status !== 'approved' || batch.extraction_status !== 'extracted'))) {
+        if (!batch.document_id || batch.license_status !== 'open_license' || batch.document_rights_status !== 'open_license' || batch.document_review_status !== 'approved' || batch.extraction_status !== 'extracted') {
           await client.query('ROLLBACK');
-          return safeError(reply, 409, 'Content cannot be published until the document is reviewed and reuse rights are explicitly recorded as open.', 'CONTENT_RIGHTS_NOT_CLEARED');
+          return safeError(reply, 409, 'Content cannot be published until it is linked to an acquired, extracted and reviewed document with explicitly verified open reuse rights.', 'CONTENT_RIGHTS_NOT_CLEARED');
         }
         await client.query("UPDATE curriculum_topics SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
         await client.query("UPDATE curriculum_outcomes SET status = 'published' WHERE import_batch_id = $1", [batch.id]);
