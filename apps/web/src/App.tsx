@@ -246,13 +246,6 @@ function ActiveTimetable({ token, role, online }: { token: string; role: 'teache
     finally { setLoading(false); }
   }, [online, role, token]);
   useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => {
-    let active = true;
-    void api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token)
-      .then((result) => { if (active) { setIsCurriculumReviewer(true); setReviewDocuments(result.documents); setReviewBatches(result.batches); } })
-      .catch((e) => { if (active) { setIsCurriculumReviewer(false); setReviewDocuments([]); setReviewBatches([]); const message = String(e?.message ?? '').toLowerCase(); if (!message.includes('403') && !message.includes('forbidden') && !message.includes('curriculum_reviewer_required')) setError(e instanceof Error ? e.message : 'Curriculum review queue unavailable.'); } });
-    return () => { active = false; };
-  }, [token]);
   const days = ['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   return <section className="panel">
     <div className="section-heading"><div><div className="eyebrow">ACTIVE TERM</div><h2>{role === 'teacher' ? 'My teaching timetable' : 'My class timetable'}</h2></div><button className="button button-quiet" onClick={refresh} disabled={!online || loading}>Refresh</button></div>
@@ -482,6 +475,13 @@ function AdminWorkspace({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    void api<{ documents: CurriculumReviewDocument[]; batches: CurriculumReviewBatch[] }>('/admin/curriculum/review-queue', token)
+      .then((result) => { if (active) { setIsCurriculumReviewer(true); setReviewDocuments(result.documents); setReviewBatches(result.batches); } })
+      .catch((e) => { if (active) { setIsCurriculumReviewer(false); setReviewDocuments([]); setReviewBatches([]); const message = String(e?.message ?? '').toLowerCase(); if (!message.includes('403') && !message.includes('forbidden') && !message.includes('curriculum_reviewer_required')) setError(e instanceof Error ? e.message : 'Curriculum review queue unavailable.'); } });
+    return () => { active = false; };
+  }, [token]);
   useEffect(() => {
     if (!selectedAcademicYearId) { setTerms([]); return; }
     let active = true;
@@ -775,7 +775,7 @@ function AdminWorkspace({ token }: { token: string }) {
       {!reviewDocuments.length && <p className="muted tiny">No acquired documents are waiting for review.</p>}
       {curriculumPreview && <div className="panel"><div className="section-heading"><h3>{curriculumPreview.title}</h3><button className="text-button" onClick={() => setCurriculumPreview(null)}>Close preview</button></div><pre className="curriculum-preview">{curriculumPreview.text}</pre>{curriculumPreview.truncated && <p className="muted tiny">Preview truncated. Review the full extracted text on the controlled school server.</p>}</div>}
       <h3 className="admin-subheading">Structured import batches</h3>
-      {reviewBatches.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.documentTitle ?? item.sourceTitle}</b><small>{item.sourceVersion} · {item.parserVersion} · rights: {item.rightsStatus ?? 'unknown'} · document review: {item.documentReviewStatus ?? 'not linked'}</small></div><div className="attendance-controls"><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'changes_requested')}>Request changes</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'rejected')}>Reject batch</button><button className="button button-primary" disabled={reviewBusyId === item.id || item.rightsStatus !== 'open_license' || (item.documentId && item.documentReviewStatus !== 'approved')} onClick={() => submitCurriculumReview('batch', item.id, 'approved')}>Approve and publish</button></div></div>)}
+      {reviewBatches.map((item) => <div className="admin-list-row" key={item.id}><div><b>{item.documentTitle ?? item.sourceTitle}</b><small>{item.sourceVersion} · {item.parserVersion} · rights: {item.rightsStatus ?? 'unknown'} · document review: {item.documentReviewStatus ?? 'not linked'}</small></div><div className="attendance-controls"><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'changes_requested')}>Request changes</button><button className="button button-quiet" disabled={reviewBusyId === item.id} onClick={() => submitCurriculumReview('batch', item.id, 'rejected')}>Reject batch</button><button className="button button-primary" disabled={reviewBusyId === item.id || item.rightsStatus !== 'open_license' || Boolean(item.documentId && item.documentReviewStatus !== 'approved')} onClick={() => submitCurriculumReview('batch', item.id, 'approved')}>Approve and publish</button></div></div>)}
       {!reviewBatches.length && <p className="muted tiny">No structured import batches are waiting for review.</p>}
     </section>}
     <section className="admin-panel admin-users">
