@@ -60,7 +60,7 @@ else {
     if (mime === 'application/pdf' || bytes.subarray(0, 5).toString() === '%PDF-') {
       if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('The response claims to be a PDF but its file signature is invalid.');
       extension = 'pdf';
-    } else if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    } else if ((mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx(?:$|[?#])/i.test(doc.canonical_url)) && bytes[0] === 0x50 && bytes[1] === 0x4b) {
       extension = 'docx';
     } else {
       throw new Error(`Unsupported document type (${mime || 'unknown'}). Only PDF and DOCX are accepted.`);
