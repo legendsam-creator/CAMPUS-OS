@@ -39,7 +39,7 @@ export default function App() {
     {!token || !user ? <Login onLogin={signIn} error={loginError} busy={busy} /> : <>
       <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : user.role === 'teacher' ? 'Teacher workspace.' : 'School administration.'}</h1><p>Signed in as {user.displayName}</p></div>
         <button className="button button-quiet" onClick={signOut}>Sign out</button></div>
-      {user.role === 'student' ? <StudentWorkspace key={user.schoolId + ':' + user.id} token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <AdminWorkspace token={token} />}
+      {user.role === 'student' ? <StudentWorkspace key={user.schoolId + ':' + user.id} token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} accountKey={user.schoolId + ':' + user.id} /> : <AdminWorkspace token={token} />}
     </>}
     <footer>CampusOS · Fictional demonstration data only · Not approved for real school operations</footer>
   </div>;
@@ -431,7 +431,7 @@ function AdminWorkspace({ token }: { token: string }) {
   </main>;
 }
 
-function TeacherWorkspace({ token, online }: { token: string; online: boolean }) {
+function TeacherWorkspace({ token, online, accountKey }: { token: string; online: boolean; accountKey: string }) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -451,6 +451,12 @@ function TeacherWorkspace({ token, online }: { token: string; online: boolean })
   const [creating, setCreating] = useState(false);
 
   const refresh = useCallback(async () => {
+    const [cachedResources, cachedAssignments, cachedSubmissions] = await Promise.all([
+      getAll(accountKey, 'resources'), getAll(accountKey, 'assignments'), getAll(accountKey, 'submissions')
+    ]);
+    setResources(cachedResources);
+    setAssignments(cachedAssignments);
+    setSubmissions(cachedSubmissions);
     if (!online) return;
     try {
       const [inbox, resourceResult, assignmentResult] = await Promise.all([
@@ -458,11 +464,16 @@ function TeacherWorkspace({ token, online }: { token: string; online: boolean })
         api<{ resources: Resource[] }>('/teacher/resources', token),
         api<{ assignments: Assignment[] }>('/teacher/assignments', token)
       ]);
+      await Promise.all([
+        ...resourceResult.resources.map((item) => putOne(accountKey, 'resources', item)),
+        ...assignmentResult.assignments.map((item) => putOne(accountKey, 'assignments', item)),
+        ...inbox.submissions.map((item) => putOne(accountKey, 'submissions', item))
+      ]);
       setSubmissions(inbox.submissions);
       setResources(resourceResult.resources);
       setAssignments(assignmentResult.assignments);
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load teacher workspace.'); }
-  }, [online, token]);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh teacher workspace.'); }
+  }, [online, token, accountKey]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const createResource = async () => {
@@ -513,8 +524,8 @@ function TeacherWorkspace({ token, online }: { token: string; online: boolean })
   };
 
   return <main className="teacher-layout">
-    <div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Teaching workspace</h2><p className="muted">Create class materials, publish assignments and review learner work.</p></div><button className="button button-quiet" onClick={refresh} disabled={!online}>Refresh workspace</button></div>
-    {!online && <div className="notice">Teacher authoring and marking require an active connection in this milestone.</div>}
+    <div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Teaching workspace</h2><p className="muted">Create class materials, publish assignments and review learner work.</p></div><button className="button button-quiet" onClick={refresh}>Refresh workspace</button></div>
+    {!online && <div className="notice">Authoring and marking require a connection. Previously downloaded class materials remain available from this device.</div>}
     <div className="teacher-authoring-grid">
       <section className="panel">
         <div className="eyebrow">LEARNING MATERIALS</div><h2>Create a resource</h2>
