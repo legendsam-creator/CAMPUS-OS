@@ -3,6 +3,8 @@ ALTER TABLE classes
   ADD COLUMN IF NOT EXISTS curriculum_level_id UUID,
   ADD COLUMN IF NOT EXISTS curriculum_pathway_id UUID;
 
+CREATE UNIQUE INDEX IF NOT EXISTS classes_id_curriculum_level_idx
+  ON classes(id, curriculum_level_id);
 CREATE UNIQUE INDEX IF NOT EXISTS classes_id_curriculum_level_pathway_idx
   ON classes(id, curriculum_level_id, curriculum_pathway_id);
 
