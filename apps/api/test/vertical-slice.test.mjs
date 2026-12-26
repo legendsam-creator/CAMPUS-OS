@@ -580,28 +580,39 @@ if (!enabled) {
   });
 
 
-  test('attendance roster returns unmarked learners and rejects incomplete registers', async () => {
+  test('attendance roster returns every learner and rejects incomplete registers', async () => {
     const attendanceDate = '2026-12-19';
-    const roster = await app.inject({ method: 'GET', url: `/api/v1/teacher/attendance/roster?attendanceDate=${attendanceDate}`,
-      headers: { authorization: `Bearer ${teacherToken}` } });
-    assert.equal(roster.statusCode, 200);
-    assert.equal(roster.json().students.length, 1);
-    assert.equal(roster.json().students[0].status, 'unmarked');
+    const extraStudentId = randomUUID();
+    await pool.query(
+      `INSERT INTO users (id, school_id, class_id, display_name, email, password_hash, role)
+       VALUES ($1, $2, $3, 'Attendance Test Learner', $4, 'not-used-in-login', 'student')`,
+      [extraStudentId, IDS.school, IDS.class, `attendance-${extraStudentId}@campusos.test`]
+    );
+    try {
+      const roster = await app.inject({ method: 'GET', url: `/api/v1/teacher/attendance/roster?attendanceDate=${attendanceDate}`,
+        headers: { authorization: `Bearer ${teacherToken}` } });
+      assert.equal(roster.statusCode, 200);
+      assert.equal(roster.json().students.length, 2);
+      assert.ok(roster.json().students.every((student) => student.status === 'unmarked'));
 
-    const incomplete = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
-      headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { attendanceDate, records: [] } });
-    assert.notEqual(incomplete.statusCode, 200);
+      const incomplete = await app.inject({ method: 'POST', url: '/api/v1/teacher/attendance',
+        headers: { authorization: `Bearer ${teacherToken}` },
+        payload: { attendanceDate, records: [{ studentId: IDS.student, status: 'present' }] } });
+      assert.equal(incomplete.statusCode, 400);
+      assert.equal(incomplete.json().error.code, 'INCOMPLETE_CLASS_ROSTER');
+    } finally {
+      await pool.query('DELETE FROM users WHERE id = $1', [extraStudentId]);
+    }
   });
 
   test('teacher subject allocations and timetable periods enforce school ownership and conflict rules', async () => {
     const createdYear = await app.inject({ method: 'POST', url: '/api/v1/admin/academic-years',
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: `Timetable Test Year ${randomUUID()}`, startDate: '2026-01-01', endDate: '2026-12-31', status: 'active' } });
+      payload: { name: `Timetable Test Year ${randomUUID()}`, startDate: '2028-01-01', endDate: '2028-12-31', status: 'planned' } });
     assert.equal(createdYear.statusCode, 201);
     const term = await app.inject({ method: 'POST', url: `/api/v1/admin/academic-years/${createdYear.json().academicYear.id}/terms`,
       headers: { authorization: `Bearer ${adminToken}` },
-      payload: { name: 'Timetable Test Term', sequence: 1, startDate: '2026-01-05', endDate: '2026-04-05', status: 'active' } });
+      payload: { name: 'Timetable Test Term', sequence: 1, startDate: '2028-01-05', endDate: '2028-04-05', status: 'planned' } });
     assert.equal(term.statusCode, 201);
 
     const allocation = await app.inject({ method: 'POST', url: '/api/v1/admin/teacher-subject-assignments',
