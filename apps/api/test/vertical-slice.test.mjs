@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import { createPool } from '../src/db.mjs';
 import { IDS, seedDemoData } from '../src/seed.mjs';
 import { seedCurriculum } from '../src/curriculum.mjs';
+import { stageCurriculumImport } from '../src/curriculum-import.mjs';
 import { buildApp } from '../src/server.mjs';
 import { applyMigrations } from '../src/migrations.mjs';
 
@@ -207,6 +208,71 @@ if (!enabled) {
     assert.ok(juniorCodes.includes('INTEGRATED_SCIENCE'));
     assert.ok(juniorCodes.includes('PRE_TECHNICAL_STUDIES'));
     assert.ok(juniorCodes.includes('SOCIAL_STUDIES'));
+  });
+
+  test('curriculum imports stage source-linked drafts and never overwrite reviewed records', async () => {
+    const framework = await pool.query("SELECT id FROM curriculum_frameworks WHERE code = 'KE-CBC-CBE'");
+    const level = await pool.query(
+      "SELECT id FROM curriculum_levels WHERE framework_id = $1 AND code = 'GRADE-10'",
+      [framework.rows[0].id]
+    );
+    const subject = await pool.query(
+      "SELECT id FROM curriculum_subjects WHERE framework_id = $1 AND code = 'GEOGRAPHY'",
+      [framework.rows[0].id]
+    );
+    const source = await pool.query(
+      "SELECT id FROM curriculum_sources WHERE framework_id = $1 AND stage = 'senior-school'",
+      [framework.rows[0].id]
+    );
+    const topicCode = `IMPORT-${randomUUID().slice(0, 8)}`;
+    const payload = {
+      sourceId: source.rows[0].id,
+      sourceSha256: 'b'.repeat(64),
+      sourceVersion: 'KICD senior design test snapshot',
+      parserVersion: 'campusos-structured-import-test-1',
+      warnings: ['Review learning-outcome wording before publication.'],
+      records: [{
+        levelId: level.rows[0].id,
+        subjectId: subject.rows[0].id,
+        code: topicCode,
+        title: 'Source-linked Geography topic',
+        description: 'Draft topic extracted for human review.',
+        sequence: 901,
+        sourceLocator: 'Senior School Geography design, page 22',
+        sourceVersion: 'KICD senior design test snapshot',
+        outcomes: [{
+          code: 'OUTCOME-1',
+          description: 'Interpret a geographical source using evidence.',
+          sequence: 1,
+          sourceLocator: 'Senior School Geography design, page 23'
+        }]
+      }]
+    };
+    const staged = await stageCurriculumImport(pool, payload);
+    assert.equal(staged.status, 'needs_review');
+    assert.equal(staged.recordCounts.topicsInserted, 1);
+    assert.equal(staged.recordCounts.outcomesInserted, 1);
+    const imported = await pool.query(
+      'SELECT id, status, source_id, source_locator, import_batch_id FROM curriculum_topics WHERE level_id = $1 AND subject_id = $2 AND code = $3',
+      [level.rows[0].id, subject.rows[0].id, topicCode]
+    );
+    assert.equal(imported.rowCount, 1);
+    assert.equal(imported.rows[0].status, 'draft');
+    assert.equal(imported.rows[0].source_id, source.rows[0].id);
+    assert.equal(imported.rows[0].source_locator, 'Senior School Geography design, page 22');
+    assert.equal(imported.rows[0].import_batch_id, staged.batchId);
+
+    const retry = await stageCurriculumImport(pool, payload);
+    assert.equal(retry.status, 'needs_review');
+    assert.equal(retry.recordCounts.topicsInserted, 0);
+    assert.equal(retry.recordCounts.topicsSkipped, 1);
+    assert.equal(retry.recordCounts.outcomesSkipped, 1);
+    const batches = await pool.query(
+      'SELECT status, record_counts FROM curriculum_import_batches WHERE source_id = $1 AND id = ANY($2::uuid[]) ORDER BY created_at',
+      [source.rows[0].id, [staged.batchId, retry.batchId]]
+    );
+    assert.equal(batches.rowCount, 2);
+    assert.ok(batches.rows.every((batch) => batch.status === 'needs_review'));
   });
 
   test('re-running the CBC catalogue seed preserves reviewed curriculum content', async () => {
