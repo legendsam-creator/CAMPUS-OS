@@ -364,10 +364,12 @@ function AdminWorkspace({ token }: { token: string }) {
   const [academicYearName, setAcademicYearName] = useState('');
   const [academicYearStart, setAcademicYearStart] = useState('');
   const [academicYearEnd, setAcademicYearEnd] = useState('');
+  const [academicYearStatus, setAcademicYearStatus] = useState<'planned' | 'active' | 'closed'>('planned');
   const [termName, setTermName] = useState('');
   const [termSequence, setTermSequence] = useState('1');
   const [termStart, setTermStart] = useState('');
   const [termEnd, setTermEnd] = useState('');
+  const [termStatus, setTermStatus] = useState<'planned' | 'active' | 'closed'>('planned');
   const [classes, setClasses] = useState<AdminClass[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [className, setClassName] = useState('');
@@ -418,7 +420,7 @@ function AdminWorkspace({ token }: { token: string }) {
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await api<{ academicYear: AdminAcademicYear }>('/admin/academic-years', token, {
-        method: 'POST', body: JSON.stringify({ name: academicYearName.trim(), startDate: academicYearStart, endDate: academicYearEnd })
+        method: 'POST', body: JSON.stringify({ name: academicYearName.trim(), startDate: academicYearStart, endDate: academicYearEnd, status: academicYearStatus })
       });
       setAcademicYearName(''); setAcademicYearStart(''); setAcademicYearEnd('');
       setSelectedAcademicYearId(result.academicYear.id);
@@ -435,7 +437,7 @@ function AdminWorkspace({ token }: { token: string }) {
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await api<{ term: AdminTerm }>(`/admin/academic-years/${selectedAcademicYearId}/terms`, token, {
-        method: 'POST', body: JSON.stringify({ name: termName.trim(), sequence: Number(termSequence), startDate: termStart, endDate: termEnd })
+        method: 'POST', body: JSON.stringify({ name: termName.trim(), sequence: Number(termSequence), startDate: termStart, endDate: termEnd, status: termStatus })
       });
       setTermName(''); setTermStart(''); setTermEnd('');
       setMessage(`Created ${result.term.name}.`);
@@ -512,6 +514,7 @@ function AdminWorkspace({ token }: { token: string }) {
           <label>Year name<input value={academicYearName} onChange={(e) => setAcademicYearName(e.target.value)} placeholder="e.g. Academic Year 2027" /></label>
           <label>Start date<input type="date" value={academicYearStart} onChange={(e) => setAcademicYearStart(e.target.value)} /></label>
           <label>End date<input type="date" value={academicYearEnd} onChange={(e) => setAcademicYearEnd(e.target.value)} /></label>
+          <label>Status<select value={academicYearStatus} onChange={(e) => setAcademicYearStatus(e.target.value as 'planned' | 'active' | 'closed')}><option value="planned">Planned</option><option value="active">Active</option><option value="closed">Closed</option></select></label>
           <button className="button button-primary" disabled={busy} onClick={createAcademicYear}>Create academic year</button>
         </div>
         <div>
@@ -524,6 +527,7 @@ function AdminWorkspace({ token }: { token: string }) {
           <label>Sequence<select value={termSequence} onChange={(e) => setTermSequence(e.target.value)}>{[1, 2, 3, 4, 5, 6].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
           <label>Start date<input type="date" value={termStart} onChange={(e) => setTermStart(e.target.value)} /></label>
           <label>End date<input type="date" value={termEnd} onChange={(e) => setTermEnd(e.target.value)} /></label>
+          <label>Status<select value={termStatus} onChange={(e) => setTermStatus(e.target.value as 'planned' | 'active' | 'closed')}><option value="planned">Planned</option><option value="active">Active</option><option value="closed">Closed</option></select></label>
           <button className="button button-primary" disabled={busy || !selectedAcademicYearId} onClick={createTerm}>Create term</button>
         </div>
       </div>
