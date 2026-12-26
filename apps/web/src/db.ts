@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Assignment, LocalNote, PendingSubmission, Resource, Submission } from './types';
+import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumOutcome, CurriculumSubject, CurriculumTopic, LocalNote, PendingSubmission, Resource, Submission } from './types';
 
 interface CampusDB extends DBSchema {
   resources: { key: string; value: Resource };
@@ -9,6 +9,11 @@ interface CampusDB extends DBSchema {
   drafts: { key: string; value: { assignmentId: string; content: string; updatedAt: string } };
   pendingSubmissions: { key: string; value: PendingSubmission };
   submissions: { key: string; value: Submission };
+  curriculumFrameworks: { key: string; value: CurriculumFramework };
+  curriculumLevels: { key: string; value: CurriculumLevel };
+  curriculumSubjects: { key: string; value: CurriculumSubject };
+  curriculumTopics: { key: string; value: CurriculumTopic };
+  curriculumOutcomes: { key: string; value: CurriculumOutcome };
 }
 
 const databases = new Map<string, Promise<IDBPDatabase<CampusDB>>>();
@@ -22,15 +27,18 @@ function database(accountKey: string) {
   const name = localDatabaseName(accountKey);
   let dbPromise = databases.get(name);
   if (!dbPromise) {
-    dbPromise = openDB<CampusDB>(name, 1, {
+    dbPromise = openDB<CampusDB>(name, 2, {
       upgrade(db) {
-        db.createObjectStore('resources', { keyPath: 'id' });
-        db.createObjectStore('assignments', { keyPath: 'id' });
-        db.createObjectStore('notes', { keyPath: 'clientNoteId' });
-        db.createObjectStore('pendingNotes', { keyPath: 'clientNoteId' });
-        db.createObjectStore('drafts', { keyPath: 'assignmentId' });
-        db.createObjectStore('pendingSubmissions', { keyPath: 'clientSubmissionId' });
-        db.createObjectStore('submissions', { keyPath: 'id' });
+        for (const [name, options] of [
+          ['resources', { keyPath: 'id' }], ['assignments', { keyPath: 'id' }],
+          ['notes', { keyPath: 'clientNoteId' }], ['pendingNotes', { keyPath: 'clientNoteId' }],
+          ['drafts', { keyPath: 'assignmentId' }], ['pendingSubmissions', { keyPath: 'clientSubmissionId' }],
+          ['submissions', { keyPath: 'id' }], ['curriculumFrameworks', { keyPath: 'id' }],
+          ['curriculumLevels', { keyPath: 'id' }], ['curriculumSubjects', { keyPath: 'id' }],
+          ['curriculumTopics', { keyPath: 'id' }], ['curriculumOutcomes', { keyPath: 'id' }]
+        ] as const) {
+          if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, options);
+        }
       }
     });
     databases.set(name, dbPromise);
@@ -38,7 +46,7 @@ function database(accountKey: string) {
   return dbPromise;
 }
 
-type StoreName = 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions';
+type StoreName = 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions' | 'curriculumFrameworks' | 'curriculumLevels' | 'curriculumSubjects' | 'curriculumTopics' | 'curriculumOutcomes';
 
 export async function putOne<T extends StoreName>(accountKey: string, store: T, value: CampusDB[T]['value']) {
   return (await database(accountKey)).put(store, value as never);
