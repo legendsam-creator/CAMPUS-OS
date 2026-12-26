@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api, login } from './api';
+import { getAll, putOne, removeOne } from './db';
+import { syncPending } from './sync';
+import type { Assignment, LocalNote, Resource, Submission, User } from './types';
+
+const DEMO_STUDENT = { email: 'student@campusos.demo', password: 'CampusStudent-Demo-Only-2026!' };
+const DEMO_TEACHER = { email: 'teacher@campusos.demo', password: 'CampusTeacher-Demo-Only-2026!' };
+
+export default function App() {
+  const [token, setToken] = useState<string>();
+  const [user, setUser] = useState<User>();
+  const [online, setOnline] = useState(navigator.onLine);
+  const [loginError, setLoginError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); };
+  }, []);
+
+  const signIn = async (email: string, password: string) => {
+    setBusy(true); setLoginError('');
+    try { const result = await login(email, password); setToken(result.token); setUser(result.user); }
+    catch (error) { setLoginError(error instanceof Error ? error.message : 'Unable to sign in.'); }
+    finally { setBusy(false); }
+  };
+
+  const signOut = () => { setToken(undefined); setUser(undefined); };
+
+  return <div className="app-shell">
+    <header className="topbar"><div className="brand"><div className="brand-mark">C</div><div><b>CAMPUS<span>OS</span></b><small>LEARNING WORKSPACE</small></div></div>
+      <div className={`network-pill ${online ? 'online' : 'offline'}`}><i />{online ? 'Connected' : 'Offline mode'}</div>
+    </header>
+    {!token || !user ? <Login onLogin={signIn} error={loginError} busy={busy} /> : <>
+      <div className="welcome-row"><div><div className="eyebrow">DEMONSTRATION SCHOOL · GRADE 10A</div><h1>{user.role === 'student' ? 'Your learning space.' : 'Teacher workspace.'}</h1><p>Signed in as {user.displayName}</p></div>
+        <button className="button button-quiet" onClick={signOut}>Sign out</button></div>
+      {user.role === 'student' ? <StudentWorkspace token={token} online={online} /> : user.role === 'teacher' ? <TeacherWorkspace token={token} online={online} /> : <div className="notice">Admin workspace is outside this vertical-slice milestone.</div>}
+    </>}
+    <footer>CampusOS · Fictional demonstration data only · Not approved for real school operations</footer>
+  </div>;
+}
+
+function Login({ onLogin, error, busy }: { onLogin: (email: string, password: string) => void; error: string; busy: boolean }) {
+  const [email, setEmail] = useState(DEMO_STUDENT.email);
+  const [password, setPassword] = useState(DEMO_STUDENT.password);
+  return <main className="login-layout"><section className="login-intro"><div className="eyebrow">LEARN WITHOUT LIMITS</div><h1>One connected<br/><em>learning experience.</em></h1><p>Access saved learning resources, work on notes offline, submit assignments when you're ready, and receive teacher feedback.</p>
+    <div className="feature-strip"><span>01 / OFFLINE NOTES</span><span>02 / SAFE SUBMISSIONS</span><span>03 / TEACHER FEEDBACK</span></div></section>
+    <section className="login-card"><div className="eyebrow">DEMO ACCESS</div><h2>Welcome back</h2><p className="muted">Sign in with one of the fictional test accounts.</p>
+      <label>Email address<input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
+      <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+      {error && <div className="error-banner">{error}</div>}
+      <button className="button button-primary full" disabled={busy} onClick={() => onLogin(email, password)}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
+      <div className="account-switch"><button onClick={() => { setEmail(DEMO_STUDENT.email); setPassword(DEMO_STUDENT.password); }}>Use student demo</button><button onClick={() => { setEmail(DEMO_TEACHER.email); setPassword(DEMO_TEACHER.password); }}>Use teacher demo</button></div>
+      <p className="tiny muted">Demo credentials are seeded locally. Never use these credentials or this authentication setup in production.</p>
+    </section></main>;
+}
+
+function StudentWorkspace({ token, online }: { token: string; online: boolean }) {
+  const [resources, setResources] = useState<Resource[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [notes, setNotes] = useState<LocalNote[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [selectedAssignment, setSelectedAssignment] = useState('');
+  const [draft, setDraft] = useState('');
+  const [noteTitle, setNoteTitle] = useState('My class notes');
+  const [noteContent, setNoteContent] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [syncing, setSyncing] = useState(false);
+
+  const selected = assignments.find((a) => a.id === selectedAssignment) ?? assignments[0];
+
+  const refreshLocal = useCallback(async () => {
+    setResources(await getAll('resources'));
+    setAssignments(await getAll('assignments'));
+    setNotes(await getAll('notes'));
+    const saved = await getAll('submissions');
+    const pending = await getAll('pendingSubmissions');
+    setSubmissions([
+      ...saved,
+      ...pending.map((p) => ({ id: p.clientSubmissionId, assignmentId: p.assignmentId, status: 'submitted' as const,
+        submittedAt: p.submittedAt, receivedAt: undefined, score: null, feedback: 'Waiting for a connection and server acknowledgement.' }))
+    ]);
+  }, []);
+
+  const refreshServer = useCallback(async () => {
+    if (!online) return;
+    try {
+      const [r, a, s] = await Promise.all([
+        api<{ resources: Resource[] }>('/student/resources', token),
+        api<{ assignments: Assignment[] }>('/student/assignments', token),
+        api<{ submissions: Submission[] }>('/student/submissions', token)
+      ]);
+      for (const item of r.resources) await putOne('resources', item);
+      for (const item of a.assignments) await putOne('assignments', item);
+      for (const item of s.submissions) await putOne('submissions', item);
+      await refreshLocal();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh from server.'); }
+  }, [online, token, refreshLocal]);
+
+  useEffect(() => { void refreshLocal(); if (online) void refreshServer(); }, [online, refreshLocal, refreshServer]);
+
+  const syncNow = async () => {
+    if (!online) { setMessage('You are offline. Your work remains saved on this device.'); return; }
+    setSyncing(true); setError('');
+    try {
+      const result = await syncPending(token);
+      await refreshServer();
+      await refreshLocal();
+      setMessage(`${result.syncedNotes} note(s) and ${result.syncedSubmissions} submission(s) synchronised.`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Sync did not finish. Your local copy is retained.');
+    } finally { setSyncing(false); }
+  };
+
+  useEffect(() => { if (online) void syncNow(); /* retry queued work after connectivity returns */ }, [online]);
+
+  const saveNote = async () => {
+    if (!noteTitle.trim()) { setError('Enter a title for your note.'); return; }
+    const clientNoteId = crypto.randomUUID();
+    const note = { clientNoteId, title: noteTitle.trim(), content: noteContent, updatedAt: new Date().toISOString(), syncState: 'local' as const };
+    await putOne('notes', note);
+    await putOne('pendingNotes', { clientNoteId, title: note.title, content: note.content });
+    setMessage('Note saved on this device.'); setError(''); await refreshLocal();
+    if (online) await syncNow();
+  };
+
+  const saveDraft = async (value: string) => {
+    setDraft(value);
+    if (selected) await putOne('drafts', { assignmentId: selected.id, content: value, updatedAt: new Date().toISOString() });
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (selected) void getAll('drafts').then((all) => { if (active) setDraft(all.find((d) => d.assignmentId === selected.id)?.content ?? ''); });
+    return () => { active = false; };
+  }, [selected?.id]);
+
+  const submitAssignment = async () => {
+    if (!selected || !draft.trim()) { setError('Choose an assignment and enter your answer before submitting.'); return; }
+    const pending = { clientSubmissionId: crypto.randomUUID(), assignmentId: selected.id, content: draft.trim(),
+      submittedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
+    await putOne('pendingSubmissions', pending);
+    await removeOne('drafts', selected.id);
+    setDraft(''); setError(''); setMessage(online ? 'Submission queued for server acknowledgement…' : 'Submission saved locally. It will upload when you reconnect.');
+    await refreshLocal();
+    if (online) await syncNow();
+  };
+
+  return <main className="workspace-grid">
+    <section className="main-column">
+      <div className="section-heading"><div><div className="eyebrow">YOUR MATERIALS</div><h2>Learning resources</h2></div><span className="count-tag">{resources.length} cached</span></div>
+      {resources.length ? resources.map((r) => <article className="resource-card" key={r.id}><div className="resource-icon">↗</div><div><div className="eyebrow">{r.subject} · VERSION {r.version}</div><h3>{r.title}</h3><p>{r.content}</p></div><span className="cache-label">Available offline</span></article>) : <div className="empty-card">No resources cached yet. Sign in while connected to download your class resources.</div>}
+      <div className="section-heading space-top"><div><div className="eyebrow">PERSONAL WORK</div><h2>Notebook</h2></div><span className="count-tag">Saved locally first</span></div>
+      <div className="panel"><label>Note title<input value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} /></label><label>Notes<textarea rows={5} value={noteContent} onChange={(e) => setNoteContent(e.target.value)} placeholder="Write your notes. They are saved to this device before synchronisation." /></label><div className="panel-actions"><span className="muted tiny">{notes.length} saved note(s)</span><button className="button button-primary" onClick={saveNote}>Save note</button></div></div>
+      {notes.slice().reverse().map((n) => <div className="note-row" key={n.clientNoteId}><div><b>{n.title}</b><p>{n.content || 'No note text.'}</p></div><span className={n.syncState === 'synced' ? 'state-good' : 'state-warn'}>{n.syncState === 'synced' ? 'Synced' : 'On device'}</span></div>)}
+    </section>
+    <aside className="side-column">
+      <div className="section-heading"><div><div className="eyebrow">CLASSWORK</div><h2>Assignments</h2></div></div>
+      <div className="panel"><label>Select assignment<select value={selected?.id ?? ''} onChange={(e) => setSelectedAssignment(e.target.value)}>{assignments.map((a) => <option value={a.id} key={a.id}>{a.title}</option>)}</select></label>
+        {selected ? <><p className="assignment-instructions">{selected.instructions}</p><label>Your answer<textarea rows={7} value={draft} onChange={(e) => void saveDraft(e.target.value)} placeholder="Draft your answer. It is stored on this device." /></label><div className="panel-actions"><span className="tiny muted">Draft autosaves locally</span><button className="button button-primary" onClick={submitAssignment}>Submit work</button></div></> : <p className="muted">Assignments appear here after the first online sign-in.</p>}
+      </div>
+      <div className="section-heading space-top"><div><div className="eyebrow">SUBMISSION HISTORY</div><h2>Receipts & feedback</h2></div><button className="text-button" onClick={refreshServer} disabled={!online}>Refresh</button></div>
+      {submissions.map((s) => <article className="submission-card" key={s.id}><div className="submission-top"><b>{s.assignmentTitle ?? 'Assignment submission'}</b><span className={s.receipt ? 'state-good' : 'state-warn'}>{s.receipt ? 'Server received' : 'Pending sync'}</span></div>
+        {s.receipt && <div className="receipt-box"><span>Receipt {s.receipt.receiptId}</span><span>Sequence {s.receipt.serverSequence}</span><code>{s.receipt.contentSha256.slice(0, 18)}…</code></div>}
+        {s.status === 'marked' && <div className="feedback-box"><b>Teacher mark: {s.score}/100</b><p>{s.feedback}</p></div>}
+        {s.status !== 'marked' && s.receipt && <p className="muted tiny">Received by the server. Awaiting teacher marking.</p>}
+      </article>)}
+    </aside>
+    {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
+    <div className="sync-bar"><span>{online ? 'Online · ready to synchronise' : 'Offline · changes are stored locally'}</span><button className="button button-quiet" onClick={syncNow} disabled={!online || syncing}>{syncing ? 'Synchronising…' : 'Sync now'}</button></div>
+  </main>;
+}
+
+function TeacherWorkspace({ token, online }: { token: string; online: boolean }) {
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [scores, setScores] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+
+  const refresh = useCallback(async () => {
+    if (!online) return;
+    try { const result = await api<{ submissions: Submission[] }>('/teacher/submissions', token); setSubmissions(result.submissions); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load submissions.'); }
+  }, [online, token]);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const mark = async (item: Submission) => {
+    const score = Number(scores[item.id]);
+    const comment = feedback[item.id]?.trim();
+    if (!Number.isInteger(score) || score < 0 || score > 100 || !comment) { setError('Enter a score from 0 to 100 and written feedback.'); return; }
+    setBusyId(item.id); setError('');
+    try {
+      await api(`/teacher/submissions/${item.id}/mark`, token, { method: 'PATCH', body: JSON.stringify({ score, feedback: comment }) });
+      setMessage('Mark and feedback saved. The student can now retrieve them.'); await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Marking failed.'); }
+    finally { setBusyId(''); }
+  };
+
+  return <main className="teacher-layout"><div className="section-heading"><div><div className="eyebrow">GRADE 10A · TEACHER</div><h2>Submission inbox</h2><p className="muted">Only submissions from your assigned demo class are shown.</p></div><button className="button button-quiet" onClick={refresh} disabled={!online}>Refresh inbox</button></div>
+    {!online && <div className="notice">Teacher marking requires an active connection in this milestone.</div>}
+    {submissions.length === 0 ? <div className="empty-card">No student submissions yet. Sign out and submit work using the student demo account.</div> : submissions.map((s) => <article className="teacher-submission" key={s.id}><div className="submission-top"><div><div className="eyebrow">{s.assignmentTitle}</div><h3>{s.studentName}</h3></div><span className={s.status === 'marked' ? 'state-good' : 'state-warn'}>{s.status === 'marked' ? 'Marked' : 'Awaiting review'}</span></div><blockquote>{s.content}</blockquote>
+      {s.status === 'submitted' ? <div className="mark-grid"><label>Score / 100<input type="number" min="0" max="100" value={scores[s.id] ?? ''} onChange={(e) => setScores((v) => ({ ...v, [s.id]: e.target.value }))} /></label><label>Feedback<textarea rows={3} value={feedback[s.id] ?? ''} onChange={(e) => setFeedback((v) => ({ ...v, [s.id]: e.target.value }))} placeholder="Give specific feedback…" /></label><button className="button button-primary" disabled={!online || busyId === s.id} onClick={() => mark(s)}>{busyId === s.id ? 'Saving…' : 'Return marked work'}</button></div> : <div className="feedback-box"><b>Returned: {s.score}/100</b><p>{s.feedback}</p></div>}
+    </article>)}
+    {(message || error) && <div className="toast-area">{message && <div className="success-banner">{message}</div>}{error && <div className="error-banner">{error}</div>}</div>}
+  </main>;
+}
