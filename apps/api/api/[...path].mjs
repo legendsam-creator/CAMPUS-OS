@@ -12,7 +12,7 @@ async function getApp() {
           pool,
           jwtSecret: process.env.JWT_SECRET,
           receiptSigningSecret: process.env.RECEIPT_SIGNING_SECRET,
-          webOrigin: process.env.WEB_ORIGIN ?? ''
+          webOrigin: process.env.WEB_ORIGIN ?? '*'
         });
         await app.ready();
         return { app, pool };
