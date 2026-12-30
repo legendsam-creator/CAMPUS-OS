@@ -65,6 +65,7 @@ export async function buildApp({ pool, jwtSecret, receiptSigningSecret, webOrigi
   };
 
   app.get('/health', async () => ({ ok: true, service: 'campusos-api', mode: 'development-demo' }));
+  app.get(`${apiPrefix}/health`, async () => ({ ok: true, service: 'campusos-api', mode: 'production' }));
 
   app.post(`${apiPrefix}/auth/login`, {
     schema: {
