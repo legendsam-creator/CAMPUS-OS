@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Assignment, LocalNote, PendingSubmission, Resource, Submission } from './types';
+import type { Assignment, CurriculumFramework, CurriculumLevel, CurriculumOutcome, CurriculumSource, CurriculumSubject, CurriculumTopic, LocalNote, PendingSubmission, Resource, Submission } from './types';
 
 interface CampusDB extends DBSchema {
   resources: { key: string; value: Resource };
@@ -9,30 +9,53 @@ interface CampusDB extends DBSchema {
   drafts: { key: string; value: { assignmentId: string; content: string; updatedAt: string } };
   pendingSubmissions: { key: string; value: PendingSubmission };
   submissions: { key: string; value: Submission };
+  curriculumFrameworks: { key: string; value: CurriculumFramework };
+  curriculumLevels: { key: string; value: CurriculumLevel };
+  curriculumSubjects: { key: string; value: CurriculumSubject };
+  curriculumTopics: { key: string; value: CurriculumTopic };
+  curriculumOutcomes: { key: string; value: CurriculumOutcome };
+  curriculumSources: { key: string; value: CurriculumSource };
 }
 
-let dbPromise: Promise<IDBPDatabase<CampusDB>> | undefined;
-function database() {
-  dbPromise ??= openDB<CampusDB>('campusos-offline-v1', 1, {
-    upgrade(db) {
-      db.createObjectStore('resources', { keyPath: 'id' });
-      db.createObjectStore('assignments', { keyPath: 'id' });
-      db.createObjectStore('notes', { keyPath: 'clientNoteId' });
-      db.createObjectStore('pendingNotes', { keyPath: 'clientNoteId' });
-      db.createObjectStore('drafts', { keyPath: 'assignmentId' });
-      db.createObjectStore('pendingSubmissions', { keyPath: 'clientSubmissionId' });
-      db.createObjectStore('submissions', { keyPath: 'id' });
-    }
-  });
+const databases = new Map<string, Promise<IDBPDatabase<CampusDB>>>();
+
+export function localDatabaseName(accountKey: string) {
+  if (!accountKey || !accountKey.trim()) throw new Error('An authenticated account key is required for local storage.');
+  return `campusos-offline-v2-${encodeURIComponent(accountKey)}`;
+}
+
+function database(accountKey: string) {
+  const name = localDatabaseName(accountKey);
+  let dbPromise = databases.get(name);
+  if (!dbPromise) {
+    dbPromise = openDB<CampusDB>(name, 3, {
+      upgrade(db) {
+        for (const [name, options] of [
+          ['resources', { keyPath: 'id' }], ['assignments', { keyPath: 'id' }],
+          ['notes', { keyPath: 'clientNoteId' }], ['pendingNotes', { keyPath: 'clientNoteId' }],
+          ['drafts', { keyPath: 'assignmentId' }], ['pendingSubmissions', { keyPath: 'clientSubmissionId' }],
+          ['submissions', { keyPath: 'id' }], ['curriculumFrameworks', { keyPath: 'id' }],
+          ['curriculumLevels', { keyPath: 'id' }], ['curriculumSubjects', { keyPath: 'id' }],
+          ['curriculumTopics', { keyPath: 'id' }], ['curriculumOutcomes', { keyPath: 'id' }],
+          ['curriculumSources', { keyPath: 'id' }]
+        ] as const) {
+          if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, options);
+        }
+      }
+    });
+    databases.set(name, dbPromise);
+  }
   return dbPromise;
 }
 
-export async function putOne<T extends 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions'>(store: T, value: CampusDB[T]['value']) {
-  return (await database()).put(store, value as never);
+type StoreName = 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions' | 'curriculumFrameworks' | 'curriculumLevels' | 'curriculumSubjects' | 'curriculumTopics' | 'curriculumOutcomes' | 'curriculumSources';
+
+export async function putOne<T extends StoreName>(accountKey: string, store: T, value: CampusDB[T]['value']) {
+  return (await database(accountKey)).put(store, value as never);
 }
-export async function getAll<T extends 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions'>(store: T): Promise<CampusDB[T]['value'][]> {
-  return (await database()).getAll(store) as Promise<CampusDB[T]['value'][]>;
+export async function getAll<T extends StoreName>(accountKey: string, store: T): Promise<CampusDB[T]['value'][]> {
+  return (await database(accountKey)).getAll(store) as Promise<CampusDB[T]['value'][]>;
 }
-export async function removeOne<T extends 'resources' | 'assignments' | 'notes' | 'pendingNotes' | 'drafts' | 'pendingSubmissions' | 'submissions'>(store: T, key: string) {
-  return (await database()).delete(store, key);
+export async function removeOne<T extends StoreName>(accountKey: string, store: T, key: string) {
+  return (await database(accountKey)).delete(store, key);
 }

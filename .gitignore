@@ -5,3 +5,7 @@ dist/
 coverage/
 *.log
 .DS_Store
+
+# Locally acquired curriculum source documents and extracted text
+.data/curriculum/
+**/.data/curriculum/

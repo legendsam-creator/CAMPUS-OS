@@ -8,7 +8,11 @@
     "start": "node src/index.mjs",
     "migrate": "node src/migrate.mjs",
     "seed": "node src/seed.mjs",
-    "test": "node --test test/*.test.mjs"
+    "curriculum:import-json": "node scripts/import-curriculum-json.mjs",
+    "test": "node --test test/*.test.mjs",
+    "curriculum:discover": "node scripts/discover-kicd-documents.mjs",
+    "curriculum:acquire": "node scripts/acquire-curriculum-document.mjs",
+    "curriculum:extract": "node scripts/extract-curriculum-document.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
@@ -16,6 +20,8 @@
     "bcryptjs": "^3.0.2",
     "dotenv": "^16.5.0",
     "fastify": "^5.3.3",
-    "pg": "^8.14.1"
+    "pg": "^8.14.1",
+    "mammoth": "^1.9.1",
+    "pdfjs-dist": "^4.10.38"
   }
 }

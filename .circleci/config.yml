@@ -17,6 +17,7 @@ jobs:
       RECEIPT_SIGNING_SECRET: campusos-circleci-receipt-secret-not-for-production-2026
       DEMO_STUDENT_PASSWORD: CampusStudent-CI-Only-2026!
       DEMO_TEACHER_PASSWORD: CampusTeacher-CI-Only-2026!
+      DEMO_ADMIN_PASSWORD: CampusAdmin-CI-Only-2026!
     steps:
       - checkout
       - run:
@@ -26,9 +27,21 @@ jobs:
           name: Check JavaScript syntax
           command: |
             node --check apps/api/src/index.mjs
+            node --check 'apps/api/api/[...path].mjs'
             node --check apps/api/src/server.mjs
             node --check apps/api/src/seed.mjs
+            node --check apps/api/src/curriculum-import.mjs
+            node --check apps/api/src/curriculum-discovery.mjs
+            node --check apps/api/src/curriculum-acquisition.mjs
+            node --check apps/api/src/supabase-curriculum.mjs
+            node --check apps/api/scripts/import-curriculum-json.mjs
+            node --check apps/api/scripts/discover-kicd-documents.mjs
+            node --check apps/api/scripts/acquire-curriculum-document.mjs
+            node --check apps/api/scripts/extract-curriculum-document.mjs
             node --check apps/api/test/vertical-slice.test.mjs
+            node --check apps/api/test/curriculum-discovery.test.mjs
+            node --check apps/api/test/curriculum-acquisition.test.mjs
+            node --check apps/api/test/supabase-curriculum.test.mjs
       - run:
           name: Wait for PostgreSQL to accept SQL queries
           command: |
